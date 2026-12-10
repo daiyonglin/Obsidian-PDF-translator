@@ -433,15 +433,13 @@ export default class PdfTranslatorPlugin extends Plugin {
 	}
 
 	private async activateHistoryView(): Promise<void> {
-		const leaf = this.app.workspace.getRightLeaf(false);
-		if (!leaf) return;
+		const leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf('tab');
 		await leaf.setViewState({ type: HISTORY_VIEW_TYPE, active: true });
 		await this.app.workspace.revealLeaf(leaf);
 	}
 
 	private async activateBilingualView(): Promise<void> {
-		const leaf = this.app.workspace.getRightLeaf(false);
-		if (!leaf) return;
+		const leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf('tab');
 		await leaf.setViewState({ type: BILINGUAL_VIEW_TYPE, active: true });
 		await this.app.workspace.revealLeaf(leaf);
 	}
