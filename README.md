@@ -106,6 +106,7 @@ Real papers often break a sentence with math symbols, a figure, or a column/page
 - Network requests happen only when you trigger a translation.
 - Only the selected text is sent to the configured provider; no notes, PDFs or filenames are uploaded.
 - API keys are kept in Obsidian SecretStorage; telemetry is not used.
+- The system clipboard is accessed only when you click **Copy translation** or **Export glossary**.
 - The free Google endpoint is unofficial and may be rate-limited.
 
 ### Limitations
@@ -210,6 +211,7 @@ npm run build
 - 只在用户触发翻译时联网；
 - 只发送选中的文本，不上传笔记、PDF 或文件名；
 - API Key 存在 Obsidian SecretStorage，无遥测；
+- 只有点击「复制译文」或「导出术语表」时才会访问系统剪贴板；
 - Google 免费接口为非官方接口，可能限流。
 
 ### 已知限制
