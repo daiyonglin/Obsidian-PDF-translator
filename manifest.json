@@ -3,7 +3,7 @@
 	"name": "PDF 划词翻译",
 	"version": "0.1.0",
 	"minAppVersion": "1.11.4",
-	"description": "划选 PDF 文本即可就地翻译，并可一键记入 Markdown 笔记。",
+	"description": "划选 PDF 文本即可就地翻译，并可一键记入 Markdown 笔记.",
 	"author": "daiyonglin",
 	"authorUrl": "https://github.com/daiyonglin",
 	"isDesktopOnly": false
