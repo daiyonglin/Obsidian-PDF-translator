@@ -1,80 +1,229 @@
-# PDF 划词翻译（PDF Translator）
+# PDF 划词翻译 · PDF Selection Translator
 
-在 Obsidian 的 PDF 视图里划选文本，就地翻译，并把译文记入 Markdown 笔记。
+Select text in an Obsidian PDF, translate it in place, and save the result to your Markdown notes.
 
-> 开发中（P1 技术验证已完成）。当前版本仅用于本地开发与测试，尚未发布。
+![Translation card](docs/images/card.png)
 
-## 功能（当前）
+[English](#english) · [简体中文](#简体中文)
 
-- PDF 文本层划选 → 「翻译」气泡 → 点击翻译
-- 译文卡片：原文折叠、译文、页码、字符数、引擎、复制、关闭；**标题栏可拖动**
-- 快捷键 `Ctrl+Shift+Y` 翻译当前 PDF 选区
-- 引擎可切换：**自动**（有 Key 用 DeepSeek，否则 Google）/ DeepSeek（OpenAI 兼容）/ Google 免费
-- **记入笔记**：生成带页码链接、引擎与时间的 Markdown 引用块
-- **翻译缓存**：相同原文只请求一次，命中显示「缓存」
-- **流式输出**：DeepSeek 逐字显示，失败自动回退非流式
-- **请求取消**：关闭卡片 / 新翻译时中止旧请求
-- **译文历史**：右侧边栏查看、搜索、复制、记入笔记、删除
-- **术语表**：列表管理，注入 DeepSeek 提示词，并参与缓存键
-- **当前页双语对照**：右侧边栏按段落显示原文与译文，支持单栏/双栏 PDF、逐段缓存、停止
-- API Key 保存在 Obsidian SecretStorage，不写入插件数据
-- 错误提示：401 / 429 / 超时 / 网络错误；跨页选区、扫描版 PDF 有提示
+---
 
-计划中（P3–P4）：段落级记入笔记、术语表导入/导出、v0.2.0 发布。
+<a id="english"></a>
+## English
 
-## 安装（开发版）
+### Features
 
-1. 克隆仓库，`npm install && npm run build`；
-2. 运行 `powershell -File scripts/install.ps1 -Vault "D:\Obsidian-Note"`（把三个成品文件复制到目标仓库）；
-3. 在 Obsidian 设置 → 第三方插件中启用「PDF 划词翻译」，若列表没有则重启 Obsidian。
+- **Inline translation** — select text in a PDF and a small “翻译” bubble appears; click it or press `Ctrl+Shift+Y`.
+- **Selection stitching** — for sentences interrupted by formulas, figures, tables or column/page breaks, click **追加选区** on the card and select the next fragment; the fragments are joined and re-translated as one passage.
+- **Translation card** — original text (collapsible), streamed translation, page number, engine, copy, retranslate, close; drag the title bar to move it out of the way.
+- **Save to notes** — insert a quote callout with the original text, translation, engine/time and a `[[paper.pdf#page=N]]` link. Undoable with `Ctrl+Z`.
+- **Translation history** — searchable sidebar with copy / insert to note / delete.
+- **Glossary** — manage term pairs (add, edit, delete, search, import, export); terms are injected into the LLM prompt and participate in the cache key.
+- **Engines** — DeepSeek / any OpenAI-compatible endpoint (automatic, or fixed), with Google free translation as a no-key fallback.
+- **Privacy-first** — the plugin only sends the selected text when you click translate or press the shortcut. No telemetry, no vault upload.
 
-手动安装等价于把 `main.js`、`manifest.json`、`styles.css` 复制到 `<Vault>/.obsidian/plugins/pdf-translator/`。
+### Requirements
 
-> 这是「安装成品」到主仓库；开发仍在独立仓库 + 开发库进行，开发库挂载见 `scripts/launch-dev.ps1`。
+- Obsidian **1.11.4+** (desktop recommended).
+- A PDF with a real text layer (scanned PDFs are not supported; the plugin will tell you).
+- Optional: an API key for DeepSeek/OpenAI-compatible service, or use Google free fallback.
 
-### 手动测试步骤
+### Installation
 
-1. 打开设置 → 第三方插件 → PDF 划词翻译，**API Key 先留空**（使用 Google 免费翻译）；
-2. 打开一篇文字版 PDF，拖选一句英文；
-3. 点击选区旁的「翻译」气泡（或按 `Ctrl+Shift+Y`）；
-4. 卡片出现后可用「复制译文」、`Esc` 关闭；
-5. 需要测 DeepSeek 时，临时填入 Key，翻译**一句短文本**验证后立刻清空。
+**Manual (recommended for now)**
 
-## 开发
+1. Clone this repository and build:
 
-```bash
-npm install
-npm run dev      # watch 构建
-npm run build    # 类型检查 + 生产构建
-npm run lint     # ESLint（含 Obsidian 插件规则）
+   ```bash
+   npm install
+   npm run build
+   ```
+
+2. Copy `main.js`, `manifest.json` and `styles.css` into:
+
+   ```
+   <Vault>/.obsidian/plugins/pdf-translator/
+   ```
+
+3. Restart Obsidian (or reload the vault), then enable **PDF 划词翻译** in **Settings → Community plugins**.
+
+**BRAT** — add this repository as a beta plugin in [BRAT](https://github.com/TfTHacker/obsidian42-brat).
+
+### Usage
+
+1. Open a text-layer PDF.
+2. Select a sentence — click **翻译** or press `Ctrl+Shift+Y`.
+3. In the card you can:
+   - **追加选区** — select more text (next column, next page, after a figure) to merge and re-translate;
+   - **记入笔记** — append a quote callout to the last edited Markdown note;
+   - **复制译文**, **重译** (re-select engine), drag the header, or `Esc` to close.
+4. Ribbon icon **languages** opens **Translation history**.
+5. Settings let you choose the engine, target language, glossary, streaming and cache.
+
+### Selection stitching (important)
+
+Real papers often break a sentence with math symbols, a figure, or a column/page boundary. Instead of trying to select an impossible range:
+
+1. Select the first fragment and translate.
+2. Click **追加选区** — the card shows “选择中…”.
+3. Select the next fragment (you can scroll, cross columns or pages).
+4. The plugin joins the fragments, updates the card and translates the combined passage.
+
+![Append selection](docs/images/append.png)
+
+### Save to notes
+
+“记入笔记” writes:
+
+```markdown
+> [!quote] p.3 · [[paper.pdf#page=3]]
+> original text…
+>
+> **译文**：translated text…
+> *DeepSeek · 2026-12-10 18:00*
 ```
 
-调试脚本（`scripts/`）：
+![Note output](docs/images/note.png)
 
-- `launch-dev.ps1`：启动隔离的 Obsidian 开发实例并打开测试库
-- `cdp.mjs`：通过 Chrome DevTools Protocol 执行 `eval` / `reload` / `click` / `hotkey` / `dragselect` / 截图
-- `unload-test.js`：验证禁用插件后 DOM 与监听器清理
+### History and glossary
 
-## 设置
+![Translation history](docs/images/history.png)
+
+![Glossary settings](docs/images/glossary.png)
+
+### Settings
+
+| Setting | Description |
+|---|---|
+| Translation engine | Auto (API key → DeepSeek, otherwise Google), DeepSeek/OpenAI-compatible, or Google free |
+| Base URL / Model | Any OpenAI-compatible endpoint, e.g. `https://api.deepseek.com` + `deepseek-chat` |
+| API key | Stored in Obsidian SecretStorage, never written to `data.json` |
+| Target language | 简体中文 / 繁體中文 / English / 日本語 |
+| Glossary | Term pairs, injected into prompts and cache key |
+| Streaming | Stream DeepSeek output, fall back to non-streaming |
+| Cache | Skip duplicate requests; clear cache |
+| History | Clear translation history |
+
+### Privacy
+
+- Network requests happen only when you trigger a translation.
+- Only the selected text is sent to the configured provider; no notes, PDFs or filenames are uploaded.
+- API keys are kept in Obsidian SecretStorage; telemetry is not used.
+- The free Google endpoint is unofficial and may be rate-limited.
+
+### Limitations
+
+- Scanned/image-only PDFs are not supported.
+- Complex layouts (three columns, sidebars, formula-dense pages) may still need manual selection stitching.
+- Google free translation is lower quality than LLM engines, especially for formulas.
+
+### License
+
+MIT
+
+---
+
+<a id="简体中文"></a>
+## 简体中文
+
+在 Obsidian 的 PDF 里划选文本，就地翻译，并可一键记入 Markdown 笔记。
+
+### 功能
+
+- **划词即译**：PDF 中选中文字，出现「翻译」气泡；点击或按 `Ctrl+Shift+Y` 翻译。
+- **选区拼接**：句子被公式、图表、分栏或换页打断时，点卡片上的「追加选区」，再选下一段，插件会自动合并并重新翻译。
+- **译文卡片**：原文折叠、流式译文、页码、引擎、复制、重译、关闭；标题栏可拖动。
+- **记入笔记**：生成包含原文、译文、引擎/时间与 `[[论文.pdf#page=N]]` 链接的引用块，支持 `Ctrl+Z` 撤销。
+- **译文历史**：侧边栏搜索、复制、记入笔记、删除。
+- **术语表**：增删改查、搜索、导入、导出；术语会注入提示词并参与缓存键。
+- **多引擎**：DeepSeek / 任意 OpenAI 兼容接口（自动或固定），无 Key 时可用 Google 免费翻译兜底。
+- **隐私优先**：只有点击翻译或按快捷键时才发送选中文本；无遥测、不上传笔记。
+
+### 环境要求
+
+- Obsidian **1.11.4+**（建议桌面端）。
+- PDF 需要有文本层（扫描版不支持，插件会提示）。
+- 可选：DeepSeek/OpenAI 兼容服务的 API Key；不填则使用 Google 免费翻译。
+
+### 安装
+
+**手动安装（当前推荐）**
+
+1. 克隆仓库并构建：
+
+   ```bash
+   npm install
+   npm run build
+   ```
+
+2. 把 `main.js`、`manifest.json`、`styles.css` 复制到：
+
+   ```
+   <仓库>/.obsidian/plugins/pdf-translator/
+   ```
+
+3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用「PDF 划词翻译」。
+
+也可以用 **BRAT** 添加本仓库作为 beta 插件。
+
+### 使用
+
+1. 打开一篇有文本层的 PDF。
+2. 选中一段文字，点「翻译」或按 `Ctrl+Shift+Y`。
+3. 在卡片上可以：
+   - **追加选区**：继续选择下一段（可跨栏、跨页、跳过图表），合并后重新翻译；
+   - **记入笔记**：把引用块追加到最近编辑的 Markdown 笔记；
+   - **复制译文**、重新选择引擎、拖动标题栏、按 `Esc` 关闭。
+4. 左侧 ribbon 的 **语言图标** 打开译文历史。
+5. 设置中可切换引擎、目标语言、术语表、流式与缓存。
+
+### 选区拼接（重要）
+
+论文中的公式、图片、分栏或换页经常让一句话无法一次选中：
+
+1. 先选中第一段并翻译；
+2. 点卡片上的「追加选区」（按钮变为「选择中…」）；
+3. 再选中下一段（可以滚动、跨栏、跨页）；
+4. 插件会把两段合并成完整原文并重新翻译。
+
+### 记入笔记
+
+「记入笔记」会写入：
+
+```markdown
+> [!quote] p.3 · [[论文.pdf#page=3]]
+> 原文……
+>
+> **译文**：中文……
+> *DeepSeek · 2026-12-10 18:00*
+```
+
+### 设置
 
 | 设置 | 说明 |
 |---|---|
-| 翻译引擎 | 自动（推荐）/ DeepSeek（OpenAI 兼容）/ Google 免费 |
-| API Key | DeepSeek 或其他 OpenAI 兼容服务的 Key，保存在 Obsidian SecretStorage |
-| 接口地址 | 默认 `https://api.deepseek.com` |
-| 模型 | 默认 `deepseek-chat` |
+| 翻译引擎 | 自动（有 Key 用 DeepSeek，否则 Google）/ DeepSeek（OpenAI 兼容）/ Google 免费 |
+| 接口地址 / 模型 | 任意 OpenAI 兼容服务，如 `https://api.deepseek.com` + `deepseek-chat` |
+| API Key | 保存在 Obsidian SecretStorage，不写入 `data.json` |
 | 目标语言 | 简体中文 / 繁體中文 / English / 日本語 |
-| 术语表 | 一行一条 `原词 = 译法`，注入 DeepSeek 提示词 |
-| 流式输出 | 逐字显示，失败自动回退 |
-| 使用翻译缓存 | 相同原文命中缓存时立即返回 |
-| 清空翻译缓存 / 清空译文历史 | 删除本机对应数据 |
+| 术语表 | 术语对，注入提示词并参与缓存键；支持搜索/导入/导出 |
+| 流式输出 | DeepSeek 逐字显示，失败自动回退 |
+| 翻译缓存 | 相同原文只请求一次，可清空 |
+| 译文历史 | 可清空 |
 
-## 隐私
+### 隐私
 
-- 插件只在用户点击「翻译」或按快捷键时发送**选中的文本**；
-- 不收集遥测、不上传笔记或 PDF 文件；
-- 请求发往用户配置的翻译服务（默认 DeepSeek；兜底为 Google）。
+- 只在用户触发翻译时联网；
+- 只发送选中的文本，不上传笔记、PDF 或文件名；
+- API Key 存在 Obsidian SecretStorage，无遥测；
+- Google 免费接口为非官方接口，可能限流。
 
-## 许可
+### 已知限制
+
+- 不支持扫描版/无文本层 PDF；
+- 三栏、侧栏、公式密集等复杂排版仍建议手动拼接选区；
+- Google 免费翻译质量低于 LLM，公式场景尤其明显。
+
+### 许可
 
 MIT

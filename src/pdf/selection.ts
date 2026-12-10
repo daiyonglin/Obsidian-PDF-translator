@@ -69,7 +69,10 @@ function parsePage(el: Element | null): number | null {
  * - 换行转为空格，压缩连续空白。
  */
 export function normalizeSelectedText(raw: string): string {
-	let text = raw.replace(/\u00ad/g, '');
+	let text = raw
+		.replace(/\u00ad/g, '')
+		.replace(/\u00a0/g, ' ')
+		.replace(/[\u200b-\u200d\ufeff]/g, '');
 	text = text.replace(/([A-Za-z])-\s*\n\s*([a-z])/g, '$1$2');
 	text = text.replace(/\s*\n\s*/g, ' ');
 	text = text.replace(/[ \t]{2,}/g, ' ');

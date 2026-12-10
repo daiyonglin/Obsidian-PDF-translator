@@ -337,119 +337,6 @@
 	font-size: 11px;
 }
 
-/* ---------- 双语对照侧边栏 ---------- */
-
-.pst-bilingual {
-	display: flex;
-	flex-direction: column;
-	height: 100%;
-	padding: 0 12px 16px;
-}
-
-.pst-bilingual-header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 10px 2px 6px;
-}
-
-.pst-bilingual-title {
-	flex: 1;
-	font-size: 13px;
-	font-weight: 600;
-	color: var(--text-normal);
-}
-
-.pst-bilingual-page {
-	margin-left: 6px;
-	color: var(--text-faint);
-	font-size: 10.5px;
-	font-weight: 400;
-}
-
-.pst-bilingual-actions {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-}
-
-.pst-bilingual-actions .pst-btn {
-	padding: 3px 8px;
-	font-size: 11px;
-}
-
-.pst-bilingual-status {
-	padding: 0 2px 8px;
-	color: var(--text-faint);
-	font-size: 10.5px;
-}
-
-.pst-bilingual-list {
-	flex: 1;
-	overflow-y: auto;
-	padding-right: 2px;
-}
-
-.pst-bilingual-empty {
-	padding: 24px 10px;
-	color: var(--text-faint);
-	font-size: 12px;
-	line-height: 1.6;
-	text-align: center;
-}
-
-.pst-bilingual-item {
-	padding: 9px 2px 8px;
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-
-.pst-bilingual-item.is-heading {
-	padding-top: 12px;
-}
-
-.pst-bilingual-original {
-	margin-bottom: 5px;
-	color: var(--text-muted);
-	font-family: var(--font-text);
-	font-size: 11.5px;
-	line-height: 1.55;
-}
-
-.pst-bilingual-item.is-heading .pst-bilingual-original {
-	color: var(--text-normal);
-	font-size: 13px;
-	font-weight: 600;
-}
-
-.pst-bilingual-translation {
-	color: var(--text-normal);
-	font-size: 12.5px;
-	line-height: 1.7;
-	white-space: pre-wrap;
-}
-
-.pst-bilingual-translation.is-idle,
-.pst-bilingual-translation.is-loading {
-	color: var(--text-faint);
-	font-size: 11.5px;
-}
-
-.pst-bilingual-translation.is-error {
-	color: var(--text-error);
-	font-size: 11.5px;
-}
-
-.pst-bilingual-item-foot {
-	display: flex;
-	justify-content: flex-end;
-	margin-top: 4px;
-}
-
-.pst-bilingual-item-foot .pst-btn {
-	padding: 1px 7px;
-	font-size: 10.5px;
-}
-
 /* 术语表编辑行 */
 .pst-glossary-row .setting-item-control {
 	gap: 6px;
@@ -457,4 +344,27 @@
 
 .pst-glossary-row .setting-item-control input {
 	width: 150px;
+}
+
+/* 术语表 */
+.pst-glossary-list {
+	margin-top: 4px;
+}
+
+.pst-glossary-list .setting-item {
+	padding: 6px 0;
+	border-top: none;
+}
+
+.pst-glossary-import-textarea {
+	width: 100%;
+	min-height: 140px;
+	margin-bottom: 12px;
+	font-family: var(--font-monospace);
+}
+
+.pst-btn.is-armed {
+	border-color: var(--interactive-accent);
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
 }

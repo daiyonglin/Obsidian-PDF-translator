@@ -10,13 +10,20 @@ import { TranslationCache } from './translate/cache';
 import { previewEngineLabel, resolveEngine, translateText } from './translate/engine';
 import { DEFAULT_SETTINGS, glossarySignature } from './types';
 import type { PdfSelection, PdfTranslatorSettings } from './types';
-import { BILINGUAL_VIEW_TYPE, BilingualView } from './ui/bilingual-view';
 import { TranslateBubble } from './ui/bubble';
 import { TranslationCard } from './ui/card';
 import { logDebug, logError } from './utils/log';
+import { joinFragments } from './utils/text';
 
 const SELECTION_DEBOUNCE_MS = 80;
 const SECRET_ID = 'pst-deepseek-api-key';
+
+interface AppendState {
+	card: TranslationCard;
+	fragments: string[];
+	page: number | null;
+	pdfFile: TFile | null;
+}
 
 /**
  * PDF 划词翻译。
@@ -34,7 +41,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private lastMarkdownView: MarkdownView | null = null;
 	private activeController: AbortController | null = null;
 	private scannedNoticeShown = false;
-	private bilingualSyncTimer: number | null = null;
+	private appendState: AppendState | null = null;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -45,10 +52,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 			HISTORY_VIEW_TYPE,
 			(leaf) => new TranslationHistoryView(leaf, this),
 		);
-		this.registerView(
-			BILINGUAL_VIEW_TYPE,
-			(leaf) => new BilingualView(leaf, this),
-		);
+
 
 		this.addCommand({
 			id: 'translate-selection',
@@ -73,18 +77,6 @@ export default class PdfTranslatorPlugin extends Plugin {
 			},
 		});
 
-		this.addCommand({
-			id: 'open-bilingual',
-			name: '打开双语对照',
-			callback: () => {
-				void this.activateBilingualView();
-			},
-		});
-
-		this.addRibbonIcon('columns-2', '双语对照', () => {
-			void this.activateBilingualView();
-		});
-
 		this.addRibbonIcon('languages', '译文历史', () => {
 			void this.activateHistoryView();
 		});
@@ -102,10 +94,6 @@ export default class PdfTranslatorPlugin extends Plugin {
 	onunload(): void {
 		this.cancelActiveTranslation();
 		this.clearPending();
-		if (this.bilingualSyncTimer !== null) {
-			window.clearTimeout(this.bilingualSyncTimer);
-			this.bilingualSyncTimer = null;
-		}
 		this.destroyOverlays();
 		this.cache?.dispose();
 		this.cache = null;
@@ -227,7 +215,6 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.scannedNoticeShown = false;
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (view) this.lastMarkdownView = view;
-		this.scheduleBilingualSync();
 	};
 
 	private readonly handlePointerUp = (event: MouseEvent): void => {
@@ -241,7 +228,12 @@ export default class PdfTranslatorPlugin extends Plugin {
 			const selection = getPdfSelection();
 			if (!selection) {
 				this.maybeWarnScanned(target);
+				this.cancelAppend();
 				this.destroyBubble();
+				return;
+			}
+			if (this.appendState) {
+				this.consumeAppend(selection);
 				return;
 			}
 			this.showBubble(selection);
@@ -260,7 +252,6 @@ export default class PdfTranslatorPlugin extends Plugin {
 
 	private readonly handleViewportChange = (): void => {
 		this.destroyBubble();
-		this.scheduleBilingualSync();
 	};
 
 	private maybeWarnScanned(target: Element | null): void {
@@ -290,6 +281,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private async translate(selection: PdfSelection): Promise<void> {
 		this.clearPending();
 		this.cancelActiveTranslation();
+		this.cancelAppend();
 		this.destroyBubble();
 		this.destroyCard();
 
@@ -305,6 +297,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 				original: selection.text,
 				engineLabel: engineLabelForNote,
 				onClose: () => this.destroyCard(),
+				onAppend: () => this.beginAppend(),
 				onInsert: (translation) =>
 					this.insertBlock(
 						selection.text,
@@ -323,13 +316,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 
 		try {
 			const engine = resolveEngine(this.settings);
-			const cacheKey = TranslationCache.key(
-				engine,
-				engine === 'openai' ? this.settings.model : '',
-				this.settings.targetLang,
-				glossarySignature(this.settings.glossary),
-				selection.text,
-			);
+			const cacheKey = this.buildCacheKey(engine, selection.text);
 
 			const cached = this.settings.cacheEnabled ? this.cache?.get(cacheKey) : undefined;
 			if (cached) {
@@ -352,7 +339,13 @@ export default class PdfTranslatorPlugin extends Plugin {
 			if (this.settings.cacheEnabled) {
 				this.cache?.set(cacheKey, result.text, result.engineLabel);
 			}
-			this.recordHistory(selection, result.text, result.engineLabel, pdfFile);
+			this.recordHistoryText(
+				selection.text,
+				selection.page,
+				result.text,
+				result.engineLabel,
+				pdfFile,
+			);
 			logDebug('translated', result.engineLabel, `${result.text.length} chars`);
 		} catch (error) {
 			if (isAbortError(error)) return;
@@ -365,21 +358,125 @@ export default class PdfTranslatorPlugin extends Plugin {
 		}
 	}
 
-	private recordHistory(
-		selection: PdfSelection,
+	private recordHistoryText(
+		text: string,
+		page: number | null,
 		translation: string,
 		engineLabel: string,
 		pdfFile: TFile | null,
 	): void {
 		this.history.add({
-			text: selection.text,
+			text,
 			translation,
-			page: selection.page,
+			page,
 			fileName: pdfFile?.basename ?? '未知文件',
 			filePath: pdfFile?.path ?? '',
 			engineLabel,
 		});
 		this.refreshHistoryView();
+	}
+
+	private beginAppend(): void {
+		const card = this.card;
+		if (!card) return;
+		if (this.appendState) {
+			this.cancelAppend();
+			new Notice('已取消追加选区');
+			return;
+		}
+
+		this.appendState = {
+			card,
+			fragments: [card.getOriginalText()],
+			page: card.getPage(),
+			pdfFile: this.getActivePdfFile(),
+		};
+		card.setAppendArmed(true);
+		new Notice('请继续选择要合并的文字（可跨栏/跨页），选中后会自动合并翻译。');
+	}
+
+	private cancelAppend(): void {
+		if (!this.appendState) return;
+		this.appendState.card.setAppendArmed(false);
+		this.appendState = null;
+	}
+
+	private consumeAppend(selection: PdfSelection): void {
+		const state = this.appendState;
+		if (!state) return;
+		this.appendState = null;
+		state.card.setAppendArmed(false);
+
+		const fragments = [...state.fragments, selection.text];
+		const combined = joinFragments(fragments);
+		state.card.setOriginal(combined);
+		state.card.setMergedCount(fragments.length);
+		new Notice(`已合并 ${fragments.length} 段选区，正在重新翻译…`);
+		void this.retranslateCombined(state, combined);
+	}
+
+	private async retranslateCombined(state: AppendState, text: string): Promise<void> {
+		this.cancelActiveTranslation();
+		const card = state.card;
+		card.setLoading();
+		const controller = new AbortController();
+		this.activeController = controller;
+
+		try {
+			const engine = resolveEngine(this.settings);
+			const cacheKey = this.buildCacheKey(engine, text);
+			const cached = this.settings.cacheEnabled ? this.cache?.get(cacheKey) : undefined;
+			if (cached) {
+				card.setTranslation(cached.text, { engineLabel: cached.engineLabel, cached: true });
+				this.recordHistoryText(
+					text,
+					state.page,
+					cached.text,
+					cached.engineLabel,
+					state.pdfFile,
+				);
+				return;
+			}
+
+			const result = await translateText(this.settings, text, {
+				signal: controller.signal,
+				onChunk: (_delta, full) => {
+					if (this.card === card) card.appendChunk(full);
+				},
+			});
+			if (this.card !== card) return;
+
+			card.setTranslation(result.text, { engineLabel: result.engineLabel });
+			if (this.settings.cacheEnabled) {
+				this.cache?.set(cacheKey, result.text, result.engineLabel);
+			}
+			this.recordHistoryText(
+				text,
+				state.page,
+				result.text,
+				result.engineLabel,
+				state.pdfFile,
+			);
+			logDebug('appended translation', result.engineLabel, `${text.length} chars`);
+		} catch (error) {
+			if (isAbortError(error)) return;
+			if (this.card !== card) return;
+			const message = error instanceof Error ? error.message : String(error);
+			card.setError(message);
+			logError('append translation failed', error);
+		} finally {
+			if (this.activeController === controller) this.activeController = null;
+		}
+	}
+
+	private buildCacheKey(engine: 'openai' | 'google', text: string): string {
+		return TranslationCache.key(
+			engine,
+			engine === 'openai' ? this.settings.model : '',
+			this.settings.targetLang,
+			glossarySignature(this.settings.glossary),
+			text,
+		);
 	}
 
 	/**
@@ -438,52 +535,6 @@ export default class PdfTranslatorPlugin extends Plugin {
 		await this.app.workspace.revealLeaf(leaf);
 	}
 
-	private async activateBilingualView(): Promise<void> {
-		const leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf('tab');
-		await leaf.setViewState({ type: BILINGUAL_VIEW_TYPE, active: true });
-		await this.app.workspace.revealLeaf(leaf);
-	}
-
-	private scheduleBilingualSync(): void {
-		if (this.bilingualSyncTimer !== null) return;
-		this.bilingualSyncTimer = window.setTimeout(() => {
-			this.bilingualSyncTimer = null;
-			this.syncBilingualView();
-		}, 300);
-	}
-
-	private syncBilingualView(): void {
-		for (const leaf of this.app.workspace.getLeavesOfType(BILINGUAL_VIEW_TYPE)) {
-			if (leaf.view instanceof BilingualView) leaf.view.syncPage();
-		}
-	}
-
-	/** 页面视图使用的翻译入口：带缓存，不写历史。 */
-	async translateCached(
-		text: string,
-		signal?: AbortSignal,
-	): Promise<{ text: string; engineLabel: string; cached: boolean }> {
-		const engine = resolveEngine(this.settings);
-		const cacheKey = TranslationCache.key(
-			engine,
-			engine === 'openai' ? this.settings.model : '',
-			this.settings.targetLang,
-			glossarySignature(this.settings.glossary),
-			text,
-		);
-
-		const cached = this.settings.cacheEnabled ? this.cache?.get(cacheKey) : undefined;
-		if (cached) {
-			return { text: cached.text, engineLabel: cached.engineLabel, cached: true };
-		}
-
-		const result = await translateText(this.settings, text, { signal });
-		if (this.settings.cacheEnabled) {
-			this.cache?.set(cacheKey, result.text, result.engineLabel);
-		}
-		return { text: result.text, engineLabel: result.engineLabel, cached: false };
-	}
-
 	/** 根据 PDF 页面元素反查所属文件（侧边栏聚焦时也可靠）。 */
 	getPdfFileForElement(element: Element): TFile | null {
 		const container = element.closest('.pdf-container');
@@ -512,6 +563,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 	}
 
 	private destroyCard(): void {
+		this.cancelAppend();
 		this.cancelActiveTranslation();
 		this.card?.destroy();
 		this.card = null;

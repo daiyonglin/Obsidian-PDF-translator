@@ -8,6 +8,8 @@ export interface TranslationCardContext {
 	engineLabel: string;
 	/** 「记入笔记」回调；返回 false 表示没有可用笔记。 */
 	onInsert?: (translation: string) => Promise<boolean> | boolean;
+	/** 「追加选区」回调：进入/退出合并模式。 */
+	onAppend?: () => void;
 	/** 关闭卡片。 */
 	onClose?: () => void;
 }
@@ -29,12 +31,16 @@ export class TranslationCard {
 	private readonly context: TranslationCardContext;
 	private readonly anchor: DOMRect;
 	private readonly translationEl: HTMLDivElement;
+	private readonly sourceEl: HTMLDivElement;
 	private readonly metaEl: HTMLSpanElement;
 	private readonly copyButton: HTMLButtonElement;
 	private readonly insertButton: HTMLButtonElement | null;
+	private readonly appendButton: HTMLButtonElement | null;
 
 	private currentTranslation = '';
 	private currentEngineLabel: string;
+	private originalText: string;
+	private mergedCount = 0;
 	private positionLocked = false;
 	private dragAbort: AbortController | null = null;
 
@@ -42,6 +48,7 @@ export class TranslationCard {
 		this.context = context;
 		this.anchor = anchor;
 		this.currentEngineLabel = context.engineLabel;
+		this.originalText = context.original;
 
 		const el = document.createElement('div');
 		el.className = 'pst-card';
@@ -97,9 +104,22 @@ export class TranslationCard {
 		footer.appendChild(copy);
 		this.copyButton = copy;
 
+		if (context.onAppend) {
+			const append = document.createElement('button');
+			append.className = 'pst-btn';
+			append.type = 'button';
+			append.textContent = '追加选区';
+			append.disabled = true;
+			append.addEventListener('click', () => this.context.onAppend?.());
+			footer.insertBefore(append, copy);
+			this.appendButton = append;
+		} else {
+			this.appendButton = null;
+		}
+
 		const hint = document.createElement('span');
 		hint.className = 'pst-foot-note';
-		hint.textContent = '拖动标题移动 · Esc 关闭';
+		hint.textContent = 'Esc 关闭';
 		footer.appendChild(hint);
 
 		el.appendChild(footer);
@@ -107,6 +127,7 @@ export class TranslationCard {
 		document.body.appendChild(el);
 		this.el = el;
 		this.translationEl = translation;
+		this.sourceEl = source;
 		positionCard(el, anchor);
 	}
 
@@ -127,9 +148,25 @@ export class TranslationCard {
 		this.translationEl.textContent = text;
 		this.copyButton.disabled = false;
 		if (this.insertButton) this.insertButton.disabled = false;
+		if (this.appendButton) {
+			this.appendButton.disabled = false;
+			this.setAppendArmed(false);
+		}
 		this.updateMeta(options?.cached === true);
 
 		if (!this.positionLocked) positionCard(this.el, this.anchor);
+	}
+
+	setLoading(): void {
+		this.currentTranslation = '';
+		this.translationEl.className = 'pst-translation pst-loading';
+		this.translationEl.textContent = '翻译中…';
+		this.copyButton.disabled = true;
+		if (this.insertButton) this.insertButton.disabled = true;
+		if (this.appendButton) {
+			this.appendButton.disabled = true;
+			this.setAppendArmed(false);
+		}
 	}
 
 	setError(message: string): void {
@@ -139,6 +176,35 @@ export class TranslationCard {
 		this.translationEl.textContent = message;
 		this.copyButton.disabled = true;
 		if (this.insertButton) this.insertButton.disabled = true;
+		if (this.appendButton) this.appendButton.disabled = true;
+	}
+
+	/** 更新合并后的原文（追加选区用）。 */
+	setOriginal(text: string): void {
+		this.originalText = text;
+		this.sourceEl.textContent = text;
+		this.updateMeta(false);
+	}
+
+	/** 显示「合并了 N 段」。 */
+	setMergedCount(count: number): void {
+		this.mergedCount = count;
+		this.updateMeta(false);
+	}
+
+	/** 追加模式：按钮变为「选择中…」。 */
+	setAppendArmed(armed: boolean): void {
+		if (!this.appendButton) return;
+		this.appendButton.classList.toggle('is-armed', armed);
+		this.appendButton.textContent = armed ? '选择中…' : '追加选区';
+	}
+
+	getOriginalText(): string {
+		return this.originalText;
+	}
+
+	getPage(): number | null {
+		return this.context.page;
 	}
 
 	getTranslation(): string {
@@ -157,7 +223,8 @@ export class TranslationCard {
 
 	private updateMeta(cached: boolean): void {
 		const pageLabel = this.context.page ? `p.${this.context.page}` : '页码未知';
-		const parts = [pageLabel, `${this.context.original.length} 字符`, this.currentEngineLabel];
+		const parts = [pageLabel, `${this.originalText.length} 字符`, this.currentEngineLabel];
+		if (this.mergedCount > 1) parts.push(`合并 ${this.mergedCount} 段`);
 		if (cached) parts.push('缓存');
 		this.metaEl.textContent = parts.join(' · ');
 	}

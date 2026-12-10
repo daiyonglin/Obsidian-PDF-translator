@@ -243,9 +243,10 @@ function buildSystemPrompt(targetLabel: string, settings: PdfTranslatorSettings)
 	return `你是专业的学术论文译者。请把用户提供的文本翻译成${targetLabel}。
 要求：
 1. 准确、忠实，不增删信息；术语使用领域通用译法；
-2. 公式、变量名、引用标记（如 [12]）、专有名词保持原样；
+2. 公式、变量名、引用标记（如 [12]）、希腊字母与上下标保持原样；
 3. 长句先直译再润色，保持学术书面语，不口语化；
-4. 只输出译文，不要解释、不要加引号。${glossaryLine}`;
+4. 原文可能因公式、图表、分栏或换页而被截断，或由多段不连续文字合并而成；请先理解完整语义，再输出连贯译文，不要逐段硬译、不要遗漏片段；
+5. 只输出译文，不要解释、不要加引号。${glossaryLine}`;
 }
 
 function languageLabel(code: string): string {

@@ -2,11 +2,14 @@ import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 
 import type PdfTranslatorPlugin from './main';
 import { ENGINE_OPTIONS, TARGET_LANGUAGES } from './types';
-import type { EngineId } from './types';
+import type { EngineId, GlossaryEntry } from './types';
+import { GlossaryImportModal } from './ui/glossary-modal';
 
 /** 插件设置页：引擎、Key、语言、缓存。 */
 export class PdfTranslatorSettingTab extends PluginSettingTab {
 	private readonly plugin: PdfTranslatorPlugin;
+	private glossaryQuery = '';
+	private glossaryListEl: HTMLElement | null = null;
 
 	constructor(app: App, plugin: PdfTranslatorPlugin) {
 		super(app, plugin);
@@ -101,47 +104,27 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 					this.display();
 				}),
+			)
+			.addButton((button) =>
+				button.setButtonText('导入').onClick(() => {
+					this.openImportModal();
+				}),
+			)
+			.addButton((button) =>
+				button.setButtonText('导出').onClick(() => {
+					void this.exportGlossary();
+				}),
 			);
 
-		this.plugin.settings.glossary.forEach((entry, index) => {
-			new Setting(containerEl)
-				.setClass('pst-glossary-row')
-				.addText((text) =>
-					text
-						.setPlaceholder('原词，例如 attention')
-						.setValue(entry.source)
-						.onChange(async (value) => {
-							entry.source = value;
-							await this.plugin.saveSettings();
-						}),
-				)
-				.addText((text) =>
-					text
-						.setPlaceholder('译法，例如 注意力')
-						.setValue(entry.target)
-						.onChange(async (value) => {
-							entry.target = value;
-							await this.plugin.saveSettings();
-						}),
-				)
-				.addExtraButton((button) =>
-					button
-						.setIcon('trash')
-						.setTooltip('删除这条术语')
-						.onClick(async () => {
-							this.plugin.settings.glossary.splice(index, 1);
-							await this.plugin.saveSettings();
-							this.display();
-						}),
-				);
-		});
+		new Setting(containerEl).setName('搜索术语').addSearch((search) =>
+			search.setPlaceholder('按原词或译法搜索…').setValue(this.glossaryQuery).onChange((value) => {
+				this.glossaryQuery = value;
+				this.renderGlossaryRows();
+			}),
+		);
 
-		if (this.plugin.settings.glossary.length === 0) {
-			containerEl.createEl('p', {
-				text: '还没有术语。点「添加术语」开始维护，例如 attention = 注意力。',
-				cls: 'setting-item-description',
-			});
-		}
+		this.glossaryListEl = containerEl.createDiv({ cls: 'pst-glossary-list' });
+		this.renderGlossaryRows();
 
 		new Setting(containerEl)
 			.setName('流式输出')
@@ -188,6 +171,134 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 			cls: 'setting-item-description',
 		});
 	}
+
+	private renderGlossaryRows(): void {
+		const list = this.glossaryListEl;
+		if (!list) return;
+		list.empty();
+
+		const query = this.glossaryQuery.trim().toLowerCase();
+		const entries = this.plugin.settings.glossary
+			.map((entry, index) => ({ entry, index }))
+			.filter(
+				({ entry }) =>
+					!query ||
+					entry.source.toLowerCase().includes(query) ||
+					entry.target.toLowerCase().includes(query),
+			);
+
+		if (entries.length === 0) {
+			list.createEl('p', {
+				text: query
+					? '没有匹配的术语。'
+					: '还没有术语。点「添加术语」或「导入」开始维护。',
+				cls: 'setting-item-description',
+			});
+			return;
+		}
+
+		for (const { entry, index } of entries) {
+			new Setting(list)
+				.setClass('pst-glossary-row')
+				.addText((text) =>
+					text
+						.setPlaceholder('原词，例如 attention')
+						.setValue(entry.source)
+						.onChange(async (value) => {
+							entry.source = value;
+							await this.plugin.saveSettings();
+						}),
+				)
+				.addText((text) =>
+					text
+						.setPlaceholder('译法，例如 注意力')
+						.setValue(entry.target)
+						.onChange(async (value) => {
+							entry.target = value;
+							await this.plugin.saveSettings();
+						}),
+				)
+				.addExtraButton((button) =>
+					button
+						.setIcon('trash')
+						.setTooltip('删除这条术语')
+						.onClick(async () => {
+							this.plugin.settings.glossary.splice(index, 1);
+							await this.plugin.saveSettings();
+							this.display();
+						}),
+				);
+		}
+	}
+
+	private openImportModal(): void {
+		new GlossaryImportModal(this.app, (text) => {
+			void this.importGlossary(text);
+		}).open();
+	}
+
+	private async importGlossary(text: string): Promise<void> {
+		const parsed = parseGlossaryText(text);
+		if (parsed.length === 0) {
+			new Notice('没有识别到术语，请使用「原词 = 译法」格式。');
+			return;
+		}
+
+		let added = 0;
+		let updated = 0;
+		for (const term of parsed) {
+			const existing = this.plugin.settings.glossary.find(
+				(entry) => entry.source.trim().toLowerCase() === term.source.toLowerCase(),
+			);
+			if (existing) {
+				existing.target = term.target;
+				updated += 1;
+			} else {
+				this.plugin.settings.glossary.push(term);
+				added += 1;
+			}
+		}
+		await this.plugin.saveSettings();
+		this.display();
+		new Notice(`术语表已更新：新增 ${added} 条，更新 ${updated} 条`);
+	}
+
+	private async exportGlossary(): Promise<void> {
+		if (this.plugin.settings.glossary.length === 0) {
+			new Notice('术语表为空');
+			return;
+		}
+		const lines = this.plugin.settings.glossary
+			.filter((entry) => entry.source.trim() && entry.target.trim())
+			.map((entry) => `${entry.source} = ${entry.target}`)
+			.join('\n');
+		if (!lines) {
+			new Notice('术语表为空');
+			return;
+		}
+		try {
+			await navigator.clipboard.writeText(lines);
+			new Notice('术语表已复制到剪贴板');
+		} catch {
+			new Notice('复制失败');
+		}
+	}
+}
+
+function parseGlossaryText(text: string): GlossaryEntry[] {
+	return text
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line && !line.startsWith('#'))
+		.map((line) => {
+			const separator = line.includes('=>') ? '=>' : line.includes('\t') ? '\t' : '=';
+			const index = line.indexOf(separator);
+			if (index < 0) return null;
+			const source = line.slice(0, index).trim();
+			const target = line.slice(index + separator.length).trim();
+			return source && target ? { source, target } : null;
+		})
+		.filter((entry): entry is GlossaryEntry => entry !== null);
 }
 
 
