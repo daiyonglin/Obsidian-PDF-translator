@@ -5,31 +5,56 @@ import { TARGET_LANGUAGES } from '../types';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
+/** 实际参与请求的引擎（去掉 auto 之后的结果）。 */
+export type ResolvedEngine = 'openai' | 'google';
+
 export interface TranslationOutput {
 	text: string;
 	/** 供卡片展示的引擎名，例如 “DeepSeek · deepseek-chat”。 */
-	engine: string;
+	engineLabel: string;
+	engineId: ResolvedEngine;
 }
 
 /**
- * 翻译一段文本。
+ * 根据设置解析实际使用的引擎。
  *
- * 优先使用用户配置的 OpenAI 兼容接口；未配置 Key 时，按设置使用免费翻译兜底。
+ * - `google`：始终用免费接口；
+ * - `openai`：必须配置 Key，否则给出明确错误；
+ * - `auto`：有 Key 用 DeepSeek，否则用 Google。
  */
-export async function translateSelection(
+export function resolveEngine(settings: PdfTranslatorSettings): ResolvedEngine {
+	if (settings.engine === 'google') return 'google';
+	if (settings.engine === 'openai') {
+		if (!settings.apiKey.trim()) {
+			throw new Error(
+				'当前引擎为 DeepSeek，但还没有配置 API Key。请在「设置 → PDF 划词翻译」中填写 Key，或把引擎切换为「自动 / Google 免费翻译」。',
+			);
+		}
+		return 'openai';
+	}
+	return settings.apiKey.trim() ? 'openai' : 'google';
+}
+
+/** 请求开始前先展示在卡片上的引擎名（用于占位）。 */
+export function previewEngineLabel(settings: PdfTranslatorSettings): string {
+	if (settings.engine === 'google') return 'Google 免费翻译';
+	if (settings.engine === 'openai') {
+		return settings.apiKey.trim() ? `DeepSeek · ${settings.model}` : 'DeepSeek（未配置 Key）';
+	}
+	return settings.apiKey.trim() ? `DeepSeek · ${settings.model}` : 'Google 免费翻译';
+}
+
+/** 翻译一段文本（不含缓存与 UI 逻辑）。 */
+export async function translateText(
 	settings: PdfTranslatorSettings,
 	text: string,
 ): Promise<TranslationOutput> {
 	const input = text.trim();
 	if (!input) throw new Error('选区为空');
 
-	if (settings.apiKey.trim()) {
-		return translateWithOpenAiCompatible(settings, input);
-	}
-	if (settings.useFreeFallbackWhenNoKey) {
-		return translateWithGoogleFree(settings, input);
-	}
-	throw new Error('尚未配置 API Key。请在「设置 → PDF 划词翻译」中填写 DeepSeek API Key。');
+	const engine = resolveEngine(settings);
+	if (engine === 'openai') return translateWithOpenAiCompatible(settings, input);
+	return translateWithGoogleFree(settings, input);
 }
 
 async function translateWithOpenAiCompatible(
@@ -67,7 +92,11 @@ async function translateWithOpenAiCompatible(
 	const content = extractOpenAiContent(response.json);
 	if (!content) throw new Error('翻译接口返回了空结果。');
 
-	return { text: content, engine: `DeepSeek · ${settings.model}` };
+	return {
+		text: content,
+		engineLabel: `DeepSeek · ${settings.model}`,
+		engineId: 'openai',
+	};
 }
 
 async function translateWithGoogleFree(
@@ -89,7 +118,7 @@ async function translateWithGoogleFree(
 	const translated = extractGoogleFreeText(response.json);
 	if (!translated) throw new Error('免费翻译接口返回了空结果。');
 
-	return { text: translated, engine: 'Google 免费翻译' };
+	return { text: translated, engineLabel: 'Google 免费翻译', engineId: 'google' };
 }
 
 function buildSystemPrompt(targetLabel: string): string {

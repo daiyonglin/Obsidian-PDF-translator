@@ -6,26 +6,51 @@ export interface TranslationCardContext {
 	page: number | null;
 	original: string;
 	engineLabel: string;
+	/** 「记入笔记」回调；返回 false 表示没有可用笔记。 */
+	onInsert?: (translation: string) => Promise<boolean> | boolean;
+	/** 关闭卡片。 */
+	onClose?: () => void;
+}
+
+interface SetTranslationOptions {
+	engineLabel?: string;
+	cached?: boolean;
 }
 
 /**
  * 译文卡片：展示原文、译文、引擎与操作按钮。
  *
- * P1 只实现「复制译文 / 关闭」；「记入笔记」在 P2 加入。
+ * - 标题栏可拖动，避免遮挡正文；双击标题栏恢复默认位置；
+ * - 「记入笔记」「复制译文」在拿到译文后可用。
  */
 export class TranslationCard {
 	readonly el: HTMLDivElement;
 
-	private readonly translationEl: HTMLDivElement;
-	private readonly copyButton: HTMLButtonElement;
+	private readonly context: TranslationCardContext;
 	private readonly anchor: DOMRect;
+	private readonly translationEl: HTMLDivElement;
+	private readonly metaEl: HTMLSpanElement;
+	private readonly copyButton: HTMLButtonElement;
+	private readonly insertButton: HTMLButtonElement | null;
+
+	private currentTranslation = '';
+	private currentEngineLabel: string;
+	private positionLocked = false;
+	private dragAbort: AbortController | null = null;
 
 	constructor(context: TranslationCardContext, anchor: DOMRect) {
+		this.context = context;
+		this.anchor = anchor;
+		this.currentEngineLabel = context.engineLabel;
+
 		const el = document.createElement('div');
 		el.className = 'pst-card';
 		el.style.width = `${CARD_WIDTH}px`;
 
-		el.appendChild(buildHeader(context, () => this.destroy()));
+		const { head, metaEl } = buildHeader(context);
+		this.metaEl = metaEl;
+		el.appendChild(head);
+		this.attachDrag(head);
 
 		const body = document.createElement('div');
 		body.className = 'pst-card-body';
@@ -46,62 +71,159 @@ export class TranslationCard {
 		const footer = document.createElement('div');
 		footer.className = 'pst-card-foot';
 
+		if (context.onInsert) {
+			const insert = document.createElement('button');
+			insert.className = 'pst-btn pst-btn-primary';
+			insert.type = 'button';
+			insert.textContent = '记入笔记';
+			insert.disabled = true;
+			insert.addEventListener('click', () => {
+				void this.handleInsert(insert);
+			});
+			footer.appendChild(insert);
+			this.insertButton = insert;
+		} else {
+			this.insertButton = null;
+		}
+
 		const copy = document.createElement('button');
 		copy.className = 'pst-btn';
 		copy.type = 'button';
 		copy.textContent = '复制译文';
 		copy.disabled = true;
 		copy.addEventListener('click', () => {
-			const text = this.getTranslation();
-			if (text) void copyText(copy, text);
+			if (this.currentTranslation) void copyText(copy, this.currentTranslation);
 		});
+		footer.appendChild(copy);
+		this.copyButton = copy;
 
 		const hint = document.createElement('span');
 		hint.className = 'pst-foot-note';
-		hint.textContent = 'Esc 关闭';
+		hint.textContent = '拖动标题移动 · Esc 关闭';
+		footer.appendChild(hint);
 
-		footer.append(copy, hint);
 		el.appendChild(footer);
 
 		document.body.appendChild(el);
 		this.el = el;
 		this.translationEl = translation;
-		this.copyButton = copy;
-		this.anchor = anchor;
 		positionCard(el, anchor);
 	}
 
-	setTranslation(text: string): void {
+	setTranslation(text: string, options?: SetTranslationOptions): void {
+		this.currentTranslation = text;
+		if (options?.engineLabel) this.currentEngineLabel = options.engineLabel;
+
 		this.translationEl.classList.remove('pst-loading', 'pst-error');
 		this.translationEl.textContent = text;
 		this.copyButton.disabled = false;
-		positionCard(this.el, this.anchor);
+		if (this.insertButton) this.insertButton.disabled = false;
+		this.updateMeta(options?.cached === true);
+
+		if (!this.positionLocked) positionCard(this.el, this.anchor);
 	}
 
 	setError(message: string): void {
+		this.currentTranslation = '';
 		this.translationEl.classList.remove('pst-loading');
 		this.translationEl.classList.add('pst-error');
 		this.translationEl.textContent = message;
 		this.copyButton.disabled = true;
+		if (this.insertButton) this.insertButton.disabled = true;
 	}
 
-	destroy(): void {
-		this.el.remove();
+	getTranslation(): string {
+		return this.currentTranslation;
 	}
 
 	contains(target: EventTarget | null): boolean {
 		return target instanceof Node && this.el.contains(target);
 	}
 
-	private getTranslation(): string {
-		if (this.translationEl.classList.contains('pst-error')) return '';
-		return this.translationEl.classList.contains('pst-loading')
-			? ''
-			: (this.translationEl.textContent ?? '');
+	destroy(): void {
+		this.dragAbort?.abort();
+		this.dragAbort = null;
+		this.el.remove();
+	}
+
+	private updateMeta(cached: boolean): void {
+		const pageLabel = this.context.page ? `p.${this.context.page}` : '页码未知';
+		const parts = [pageLabel, `${this.context.original.length} 字符`, this.currentEngineLabel];
+		if (cached) parts.push('缓存');
+		this.metaEl.textContent = parts.join(' · ');
+	}
+
+	private async handleInsert(button: HTMLButtonElement): Promise<void> {
+		const translation = this.currentTranslation;
+		if (!translation || !this.context.onInsert) return;
+
+		button.disabled = true;
+		button.textContent = '记入中…';
+		let ok = false;
+		try {
+			ok = await this.context.onInsert(translation);
+		} catch {
+			ok = false;
+		}
+		button.textContent = ok ? '已记入' : '未记入';
+		window.setTimeout(() => {
+			button.textContent = '记入笔记';
+			button.disabled = !this.currentTranslation;
+		}, 1600);
+	}
+
+	private attachDrag(head: HTMLDivElement): void {
+		head.addEventListener('pointerdown', (event: PointerEvent) => {
+			if (event.button !== 0) return;
+			const target = event.target as Element | null;
+			if (target?.closest('button')) return;
+
+			event.preventDefault();
+			const rect = this.el.getBoundingClientRect();
+			const offsetX = event.clientX - rect.left;
+			const offsetY = event.clientY - rect.top;
+			this.positionLocked = true;
+			this.el.classList.add('is-dragging');
+
+			this.dragAbort?.abort();
+			const controller = new AbortController();
+			this.dragAbort = controller;
+
+			const onMove = (moveEvent: PointerEvent): void => {
+				const width = this.el.offsetWidth;
+				const height = this.el.offsetHeight;
+				const left = clamp(
+					moveEvent.clientX - offsetX,
+					VIEWPORT_MARGIN,
+					window.innerWidth - width - VIEWPORT_MARGIN,
+				);
+				const top = clamp(
+					moveEvent.clientY - offsetY,
+					VIEWPORT_MARGIN,
+					window.innerHeight - height - VIEWPORT_MARGIN,
+				);
+				this.el.style.left = `${Math.round(left)}px`;
+				this.el.style.top = `${Math.round(top)}px`;
+			};
+			const onUp = (): void => {
+				this.el.classList.remove('is-dragging');
+				this.dragAbort = null;
+				controller.abort();
+			};
+
+			window.addEventListener('pointermove', onMove, { signal: controller.signal });
+			window.addEventListener('pointerup', onUp, { signal: controller.signal, once: true });
+		});
+
+		// 双击标题栏恢复默认位置。
+		head.addEventListener('dblclick', () => {
+			this.positionLocked = false;
+			positionCard(this.el, this.anchor);
+		});
 	}
 }
 
-function buildHeader(context: TranslationCardContext, onClose: () => void): HTMLDivElement {
+function buildHeader(context: TranslationCardContext): { head: HTMLDivElement; metaEl: HTMLSpanElement } {
 	const head = document.createElement('div');
 	head.className = 'pst-card-head';
 
@@ -129,10 +251,10 @@ function buildHeader(context: TranslationCardContext, onClose: () => void): HTML
 	close.type = 'button';
 	close.setAttribute('aria-label', '关闭译文卡片');
 	close.textContent = '×';
-	close.addEventListener('click', onClose);
+	close.addEventListener('click', () => context.onClose?.());
 
 	head.append(glyph, title, meta, spacer, close);
-	return head;
+	return { head, metaEl: meta };
 }
 
 function positionCard(el: HTMLElement, anchor: DOMRect): void {

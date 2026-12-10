@@ -1,8 +1,10 @@
-import { Notice, Plugin } from 'obsidian';
+import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 
+import { appendBlockToNote, buildTranslationBlock, insertBlockAtCursor } from './notes/insert';
 import { getPdfSelection } from './pdf/selection';
 import { PdfTranslatorSettingTab } from './settings';
-import { translateSelection } from './translate/engine';
+import { TranslationCache } from './translate/cache';
+import { previewEngineLabel, resolveEngine, translateText } from './translate/engine';
 import { DEFAULT_SETTINGS } from './types';
 import type { PdfSelection, PdfTranslatorSettings } from './types';
 import { TranslateBubble } from './ui/bubble';
@@ -10,11 +12,12 @@ import { TranslationCard } from './ui/card';
 import { logDebug, logError } from './utils/log';
 
 const SELECTION_DEBOUNCE_MS = 80;
+const SECRET_ID = 'pst-deepseek-api-key';
 
 /**
  * PDF 划词翻译。
  *
- * P1 目标：验证「PDF 选区 → 页码/坐标 → 翻译 → 卡片」链路。
+ * 选区 → 气泡 → 译文卡片 →（可选）记入 Markdown 笔记。
  */
 export default class PdfTranslatorPlugin extends Plugin {
 	settings: PdfTranslatorSettings = { ...DEFAULT_SETTINGS };
@@ -22,9 +25,12 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private bubble: TranslateBubble | null = null;
 	private card: TranslationCard | null = null;
 	private pendingTimer: number | null = null;
+	private cache: TranslationCache | null = null;
+	private lastMarkdownView: MarkdownView | null = null;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
+		await this.initCache();
 		this.addSettingTab(new PdfTranslatorSettingTab(this.app, this));
 
 		this.addCommand({
@@ -46,6 +52,8 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.registerDomEvent(activeDocument, 'pointerdown', this.handlePointerDown, true);
 		this.registerDomEvent(activeDocument, 'keydown', this.handleKeyDown, true);
 		this.registerDomEvent(activeWindow, 'scroll', this.handleViewportChange, true);
+		this.registerEvent(this.app.workspace.on('active-leaf-change', this.trackActiveMarkdownView));
+		this.trackActiveMarkdownView();
 
 		logDebug('loaded', this.manifest.version);
 	}
@@ -53,20 +61,96 @@ export default class PdfTranslatorPlugin extends Plugin {
 	onunload(): void {
 		this.clearPending();
 		this.destroyOverlays();
+		this.cache?.dispose();
+		this.cache = null;
 		logDebug('unloaded');
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign(
-			{},
-			DEFAULT_SETTINGS,
-			(await this.loadData()) as Partial<PdfTranslatorSettings>,
-		);
+		const stored = (await this.loadData()) as Partial<PdfTranslatorSettings> | null;
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, stored ?? {});
+
+		const legacyKey = this.settings.apiKey?.trim() ?? '';
+		if (this.hasSecretStorage()) {
+			let secret = this.readSecret();
+			if (!secret && legacyKey) {
+				this.writeSecret(legacyKey);
+				secret = legacyKey;
+			}
+			this.settings.apiKey = secret;
+		} else {
+			this.settings.apiKey = legacyKey;
+		}
 	}
 
 	async saveSettings(): Promise<void> {
-		await this.saveData(this.settings);
+		// 有 SecretStorage 时，data.json 中永远不保存 Key。
+		const data = {
+			...this.settings,
+			apiKey: this.hasSecretStorage() ? '' : this.settings.apiKey,
+		};
+		await this.saveData(data);
 	}
+
+	async updateApiKey(value: string): Promise<void> {
+		this.settings.apiKey = value.trim();
+		if (this.hasSecretStorage()) this.writeSecret(this.settings.apiKey);
+		await this.saveSettings();
+	}
+
+	hasSecretStorage(): boolean {
+		const storage = (this.app as { secretStorage?: { setSecret?: unknown; getSecret?: unknown } })
+			.secretStorage;
+		return typeof storage?.setSecret === 'function' && typeof storage?.getSecret === 'function';
+	}
+
+	async clearCache(): Promise<void> {
+		await this.cache?.clear();
+	}
+
+	private readSecret(): string {
+		try {
+			return this.app.secretStorage.getSecret(SECRET_ID) ?? '';
+		} catch (error) {
+			logError('read secret failed', error);
+			return '';
+		}
+	}
+
+	private writeSecret(value: string): void {
+		try {
+			this.app.secretStorage.setSecret(SECRET_ID, value);
+		} catch (error) {
+			logError('write secret failed', error);
+		}
+	}
+
+	private async initCache(): Promise<void> {
+		const dir = `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+		const adapter = this.app.vault.adapter;
+		this.cache = new TranslationCache({
+			load: async () => {
+				try {
+					return await adapter.read(`${dir}/cache.json`);
+				} catch {
+					return null;
+				}
+			},
+			save: async (data) => {
+				try {
+					await adapter.write(`${dir}/cache.json`, data);
+				} catch (error) {
+					logError('cache save failed', error);
+				}
+			},
+		});
+		await this.cache.load();
+	}
+
+	private readonly trackActiveMarkdownView = (): void => {
+		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+		if (view) this.lastMarkdownView = view;
+	};
 
 	private readonly handlePointerUp = (event: MouseEvent): void => {
 		if (event.button !== 0) return;
@@ -116,25 +200,99 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.destroyBubble();
 		this.destroyCard();
 
-		const engineLabel = this.settings.apiKey.trim()
-			? `DeepSeek · ${this.settings.model}`
-			: 'Google 免费翻译';
+		const pdfFile = this.getActivePdfFile();
+		let engineLabelForNote = previewEngineLabel(this.settings);
+
 		const card = new TranslationCard(
-			{ page: selection.page, original: selection.text, engineLabel },
+			{
+				page: selection.page,
+				original: selection.text,
+				engineLabel: engineLabelForNote,
+				onClose: () => this.destroyCard(),
+				onInsert: (translation) =>
+					this.insertTranslation(translation, selection, pdfFile, engineLabelForNote),
+			},
 			selection.anchorRect,
 		);
 		this.card = card;
 
 		try {
-			const result = await translateSelection(this.settings, selection.text);
+			const engine = resolveEngine(this.settings);
+			const cacheKey = TranslationCache.key(
+				engine,
+				engine === 'openai' ? this.settings.model : '',
+				this.settings.targetLang,
+				selection.text,
+			);
+
+			const cached = this.settings.cacheEnabled ? this.cache?.get(cacheKey) : undefined;
+			if (cached) {
+				engineLabelForNote = cached.engineLabel;
+				card.setTranslation(cached.text, { engineLabel: cached.engineLabel, cached: true });
+				logDebug('cache hit', cacheKey);
+				return;
+			}
+
+			const result = await translateText(this.settings, selection.text);
 			if (this.card !== card) return;
-			card.setTranslation(result.text);
-			logDebug('translated', result.engine, `${result.text.length} chars`);
+
+			engineLabelForNote = result.engineLabel;
+			card.setTranslation(result.text, { engineLabel: result.engineLabel });
+			if (this.settings.cacheEnabled) {
+				this.cache?.set(cacheKey, result.text, result.engineLabel);
+			}
+			logDebug('translated', result.engineLabel, `${result.text.length} chars`);
 		} catch (error) {
 			if (this.card !== card) return;
 			const message = error instanceof Error ? error.message : String(error);
 			card.setError(message);
 			logError('translation failed', error);
+		}
+	}
+
+	private getActivePdfFile(): TFile | null {
+		const view = this.app.workspace.activeLeaf?.view as { file?: TFile } | undefined;
+		const file = view?.file;
+		return file && file.extension === 'pdf' ? file : null;
+	}
+
+	private insertTranslation(
+		translation: string,
+		selection: PdfSelection,
+		pdfFile: TFile | null,
+		engineLabel: string,
+	): boolean {
+		const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const target = active ?? this.lastMarkdownView;
+		if (!target?.file) {
+			new Notice('请先打开一篇 Markdown 笔记，再点「记入笔记」。');
+			return false;
+		}
+
+		try {
+			const block = buildTranslationBlock(
+				this.app,
+				{
+					original: selection.text,
+					translation,
+					page: selection.page,
+					engineLabel,
+					pdfFile,
+				},
+				target.file.path,
+			);
+
+			if (active === target) {
+				insertBlockAtCursor(target, block);
+			} else {
+				appendBlockToNote(target, block);
+			}
+			new Notice(`已记入《${target.file.basename}》`);
+			return true;
+		} catch (error) {
+			logError('insert failed', error);
+			new Notice('记入笔记失败，请查看控制台错误信息。');
+			return false;
 		}
 	}
 

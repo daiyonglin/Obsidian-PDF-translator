@@ -1,6 +1,11 @@
-/** 插件设置。P1 阶段 API Key 暂存 data.json，P2 将迁移到 SecretStorage。 */
+/** 翻译引擎。auto：有 Key 时用 DeepSeek，否则用 Google。 */
+export type EngineId = 'auto' | 'openai' | 'google';
+
+/** 插件设置。`apiKey` 只保留在内存/SecretStorage 中，不写入 data.json。 */
 export interface PdfTranslatorSettings {
-	/** DeepSeek（或其他 OpenAI 兼容服务）的 API Key。 */
+	/** 当前选择的翻译引擎。 */
+	engine: EngineId;
+	/** OpenAI 兼容服务的 API Key（运行时值）。 */
 	apiKey: string;
 	/** OpenAI 兼容接口地址，例如 https://api.deepseek.com */
 	baseUrl: string;
@@ -8,17 +13,25 @@ export interface PdfTranslatorSettings {
 	model: string;
 	/** 目标语言代码，例如 zh-CN */
 	targetLang: string;
-	/** 未配置 API Key 时是否使用免费翻译兜底。 */
-	useFreeFallbackWhenNoKey: boolean;
+	/** 是否使用本地翻译缓存。 */
+	cacheEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: PdfTranslatorSettings = {
+	engine: 'auto',
 	apiKey: '',
 	baseUrl: 'https://api.deepseek.com',
 	model: 'deepseek-chat',
 	targetLang: 'zh-CN',
-	useFreeFallbackWhenNoKey: true,
+	cacheEnabled: true,
 };
+
+/** 设置页展示的引擎选项；新增引擎时在此追加。 */
+export const ENGINE_OPTIONS: ReadonlyArray<{ id: EngineId; label: string; description: string }> = [
+	{ id: 'auto', label: '自动', description: '有 API Key 时用 DeepSeek，否则用 Google 免费翻译' },
+	{ id: 'openai', label: 'DeepSeek（OpenAI 兼容）', description: '使用下面配置的接口地址与模型' },
+	{ id: 'google', label: 'Google 免费翻译', description: '无需 Key，非官方接口，可能限流' },
+];
 
 /** 目标语言选项，供设置页与提示词使用。 */
 export const TARGET_LANGUAGES: ReadonlyArray<{ code: string; label: string }> = [

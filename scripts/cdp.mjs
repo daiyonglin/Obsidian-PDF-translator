@@ -13,10 +13,12 @@ const arg = process.argv[3] ?? '';
 
 const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
 const pages = targets.filter((t) => t.type === 'page');
-const page =
-	pages.find((t) => t.url.includes('index.html')) ??
-	pages.find((t) => t.title.includes('Obsidian')) ??
-	pages[0];
+const titleFilter = process.env.CDP_TARGET_TITLE;
+const page = titleFilter
+	? (pages.find((t) => t.title.includes(titleFilter)) ?? pages[0])
+	: (pages.find((t) => t.url.includes('index.html')) ??
+		pages.find((t) => t.title.includes('Obsidian')) ??
+		pages[0]);
 
 if (!page) {
 	console.error('没有找到可调试的页面目标');

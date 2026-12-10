@@ -7,12 +7,15 @@
 ## 功能（当前）
 
 - PDF 文本层划选 → 「翻译」气泡 → 点击翻译
-- 译文卡片：原文折叠、译文、页码、字符数、引擎、复制、关闭
+- 译文卡片：原文折叠、译文、页码、字符数、引擎、复制、关闭；**标题栏可拖动**
 - 快捷键 `Ctrl+Shift+Y` 翻译当前 PDF 选区
-- 引擎：OpenAI 兼容接口（默认 DeepSeek）；无 Key 时使用 Google 免费翻译兜底
+- 引擎可切换：**自动**（有 Key 用 DeepSeek，否则 Google）/ DeepSeek（OpenAI 兼容）/ Google 免费
+- **记入笔记**：生成带页码链接、引擎与时间的 Markdown 引用块
+- **翻译缓存**：相同原文只请求一次，命中显示「缓存」
+- API Key 保存在 Obsidian SecretStorage，不写入插件数据
 - 错误提示：401 / 429 / 超时 / 网络错误
 
-计划中（P2–P4）：记入笔记、流式输出、缓存、译文历史、术语表、与 PDF++ 高亮联动。
+计划中（P2–P4）：流式输出、请求取消、译文历史、术语表、与 PDF++ 高亮联动。
 
 ## 安装（开发版）
 
@@ -51,11 +54,13 @@ npm run lint     # ESLint（含 Obsidian 插件规则）
 
 | 设置 | 说明 |
 |---|---|
-| API Key | DeepSeek 或其他 OpenAI 兼容服务的 Key（P1 暂存 data.json，P2 迁移到 SecretStorage） |
+| 翻译引擎 | 自动（推荐）/ DeepSeek（OpenAI 兼容）/ Google 免费 |
+| API Key | DeepSeek 或其他 OpenAI 兼容服务的 Key，保存在 Obsidian SecretStorage |
 | 接口地址 | 默认 `https://api.deepseek.com` |
 | 模型 | 默认 `deepseek-chat` |
 | 目标语言 | 简体中文 / 繁體中文 / English / 日本語 |
-| 无 Key 时使用免费翻译 | 使用 Google 免费接口兜底（非官方，可能不稳定） |
+| 使用翻译缓存 | 相同原文命中缓存时立即返回 |
+| 清空翻译缓存 | 删除本机缓存文件 |
 
 ## 隐私
 

@@ -15,7 +15,6 @@ export class TranslateBubble {
 		const el = document.createElement('div');
 		el.className = 'pst-bubble';
 		el.setAttribute('role', 'button');
-		el.setAttribute('aria-label', '翻译选中的文本');
 
 		const glyph = document.createElement('span');
 		glyph.className = 'pst-bubble-glyph';
