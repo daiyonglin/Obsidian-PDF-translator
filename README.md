@@ -17,10 +17,20 @@
 ## 安装（开发版）
 
 1. 克隆仓库，`npm install && npm run build`；
-2. 把 `main.js`、`manifest.json`、`styles.css` 复制到 `<Vault>/.obsidian/plugins/pdf-translator/`；
-3. 在 Obsidian 设置 → 第三方插件中启用。
+2. 运行 `powershell -File scripts/install.ps1 -Vault "D:\Obsidian-Note"`（把三个成品文件复制到目标仓库）；
+3. 在 Obsidian 设置 → 第三方插件中启用「PDF 划词翻译」，若列表没有则重启 Obsidian。
 
-开发时推荐用目录联接（junction）代替复制，详见仓库 `scripts/launch-dev.ps1`。
+手动安装等价于把 `main.js`、`manifest.json`、`styles.css` 复制到 `<Vault>/.obsidian/plugins/pdf-translator/`。
+
+> 这是「安装成品」到主仓库；开发仍在独立仓库 + 开发库进行，开发库挂载见 `scripts/launch-dev.ps1`。
+
+### 手动测试步骤
+
+1. 打开设置 → 第三方插件 → PDF 划词翻译，**API Key 先留空**（使用 Google 免费翻译）；
+2. 打开一篇文字版 PDF，拖选一句英文；
+3. 点击选区旁的「翻译」气泡（或按 `Ctrl+Shift+Y`）；
+4. 卡片出现后可用「复制译文」、`Esc` 关闭；
+5. 需要测 DeepSeek 时，临时填入 Key，翻译**一句短文本**验证后立刻清空。
 
 ## 开发
 

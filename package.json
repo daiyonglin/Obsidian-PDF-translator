@@ -15,6 +15,10 @@
 		"pdf",
 		"translate"
 	],
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/daiyonglin/Obsidian-PDF-translator.git"
+	},
 	"license": "MIT",
 	"devDependencies": {
 		"@eslint/js": "^9.39.4",
