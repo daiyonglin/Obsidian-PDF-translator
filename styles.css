@@ -226,3 +226,113 @@
 	margin-left: auto;
 	color: var(--text-faint);
 }
+
+.pst-translation.pst-streaming {
+	color: var(--text-normal);
+}
+
+/* ---------- 译文历史侧边栏 ---------- */
+
+.pst-history {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	padding: 0 12px 16px;
+}
+
+.pst-history-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 2px 8px;
+}
+
+.pst-history-title {
+	flex: 1;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.pst-history-count {
+	margin-left: 6px;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+	font-size: 10px;
+	font-weight: 500;
+}
+
+.pst-history-header-actions {
+	display: flex;
+	gap: 2px;
+}
+
+.pst-history-search {
+	width: 100%;
+	margin-bottom: 8px;
+}
+
+.pst-history-list {
+	flex: 1;
+	overflow-y: auto;
+	padding-right: 2px;
+}
+
+.pst-history-empty {
+	padding: 24px 10px;
+	color: var(--text-faint);
+	font-size: 12px;
+	line-height: 1.6;
+	text-align: center;
+}
+
+.pst-history-item {
+	margin-bottom: 8px;
+	padding: 9px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	background: var(--background-secondary);
+}
+
+.pst-history-meta {
+	margin-bottom: 5px;
+	overflow: hidden;
+	color: var(--text-faint);
+	font-size: 10.5px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.pst-history-source {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	margin-bottom: 5px;
+	color: var(--text-muted);
+	font-size: 11.5px;
+	line-height: 1.5;
+}
+
+.pst-history-translation {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	color: var(--text-normal);
+	font-size: 12.5px;
+	line-height: 1.6;
+}
+
+.pst-history-actions {
+	display: flex;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+.pst-history-actions .pst-btn {
+	padding: 2px 8px;
+	font-size: 11px;
+}

@@ -110,7 +110,16 @@ export class TranslationCard {
 		positionCard(el, anchor);
 	}
 
+	/** 流式输出：追加显示当前完整译文（按钮保持禁用，直到最终结果）。 */
+	appendChunk(text: string): void {
+		if (!text) return;
+		this.translationEl.classList.remove('pst-loading');
+		this.translationEl.classList.add('pst-streaming');
+		this.translationEl.textContent = text;
+	}
+
 	setTranslation(text: string, options?: SetTranslationOptions): void {
+		this.translationEl.classList.remove('pst-streaming');
 		this.currentTranslation = text;
 		if (options?.engineLabel) this.currentEngineLabel = options.engineLabel;
 

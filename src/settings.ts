@@ -2,7 +2,7 @@ import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 
 import type PdfTranslatorPlugin from './main';
 import { ENGINE_OPTIONS, TARGET_LANGUAGES } from './types';
-import type { EngineId } from './types';
+import type { EngineId, GlossaryEntry } from './types';
 
 /** 插件设置页：引擎、Key、语言、缓存。 */
 export class PdfTranslatorSettingTab extends PluginSettingTab {
@@ -93,8 +93,31 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
+			.setName('术语表')
+			.setDesc('一行一条，格式「原词 = 译法」，例如 attention = 注意力。术语会注入 DeepSeek 提示词；修改后缓存键会更新。')
+			.addTextArea((area) => {
+				area.inputEl.rows = 4;
+				area.setPlaceholder('attention = 注意力\ntransformer = Transformer');
+				area.setValue(glossaryToText(this.plugin.settings.glossary));
+				area.onChange(async (value) => {
+					this.plugin.settings.glossary = parseGlossary(value);
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName('流式输出')
+			.setDesc('优先逐字显示译文；若接口不支持或受跨域限制，会自动回退为一次性返回。')
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.streaming).onChange(async (value) => {
+					this.plugin.settings.streaming = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
 			.setName('使用翻译缓存')
-			.setDesc('相同原文在同一引擎/模型/语言下只请求一次，命中缓存时立即返回。')
+			.setDesc('相同原文在同一引擎/模型/语言/术语表下只请求一次，命中缓存时立即返回。')
 			.addToggle((toggle) =>
 				toggle.setValue(this.plugin.settings.cacheEnabled).onChange(async (value) => {
 					this.plugin.settings.cacheEnabled = value;
@@ -112,9 +135,39 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				}),
 			);
 
+		new Setting(containerEl)
+			.setName('清空译文历史')
+			.setDesc('删除右侧边栏「译文历史」中的全部记录（不影响笔记中的内容）。')
+			.addButton((button) =>
+				button.setButtonText('清空').onClick(async () => {
+					await this.plugin.clearHistory();
+					new Notice('译文历史已清空');
+				}),
+			);
+
 		containerEl.createEl('p', {
 			text: '说明：本插件只在点击「翻译」或按下快捷键时发送选中文本，不会上传笔记或 PDF 文件。',
 			cls: 'setting-item-description',
 		});
 	}
+}
+
+function glossaryToText(glossary: GlossaryEntry[]): string {
+	return glossary.map((entry) => `${entry.source} = ${entry.target}`).join('\n');
+}
+
+function parseGlossary(text: string): GlossaryEntry[] {
+	return text
+		.replace(/=>/g, '=')
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line.includes('='))
+		.map((line) => {
+			const index = line.indexOf('=');
+			return {
+				source: line.slice(0, index).trim(),
+				target: line.slice(index + 1).trim(),
+			};
+		})
+		.filter((entry) => entry.source && entry.target);
 }

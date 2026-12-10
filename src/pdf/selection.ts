@@ -29,6 +29,9 @@ export function getPdfSelection(): PdfSelection | null {
 	const text = normalizeSelectedText(selection.toString());
 	if (text.length < MIN_TEXT_LENGTH) return null;
 
+	const endEl = toElement(range.endContainer);
+	const endPageEl = endEl?.closest(`[${PAGE_ATTRIBUTE}]`) ?? null;
+
 	const rects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0);
 	const anchorRect = rects.length > 0 ? rects[rects.length - 1] : range.getBoundingClientRect();
 	if (!anchorRect) return null;
@@ -36,12 +39,13 @@ export function getPdfSelection(): PdfSelection | null {
 	// 选区已经完全滚出视口时（例如切换页面后），不弹气泡。
 	if (anchorRect.bottom < 0 || anchorRect.top > activeWindow.innerHeight) return null;
 
-	const rawPage = pageEl?.getAttribute(PAGE_ATTRIBUTE);
-	const page = rawPage ? Number.parseInt(rawPage, 10) : null;
+	const page = parsePage(pageEl);
+	const endPage = parsePage(endPageEl);
 
 	return {
 		text: text.length > MAX_TEXT_LENGTH ? text.slice(0, MAX_TEXT_LENGTH) : text,
-		page: Number.isFinite(page) && page !== null ? page : null,
+		page,
+		crossPage: page !== null && endPage !== null && page !== endPage,
 		anchorRect,
 	};
 }
@@ -49,6 +53,13 @@ export function getPdfSelection(): PdfSelection | null {
 function toElement(node: Node): Element | null {
 	if (node.nodeType === Node.ELEMENT_NODE) return node as Element;
 	return node.parentElement;
+}
+
+function parsePage(el: Element | null): number | null {
+	const raw = el?.getAttribute(PAGE_ATTRIBUTE);
+	if (!raw) return null;
+	const page = Number.parseInt(raw, 10);
+	return Number.isFinite(page) ? page : null;
 }
 
 /**

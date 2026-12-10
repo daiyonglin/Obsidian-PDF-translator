@@ -1,11 +1,14 @@
 import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 
+import { HISTORY_VIEW_TYPE, TranslationHistoryView } from './history/view';
+import { HistoryStore } from './history/store';
+import type { HistoryEntry } from './history/store';
 import { appendBlockToNote, buildTranslationBlock, insertBlockAtCursor } from './notes/insert';
 import { getPdfSelection } from './pdf/selection';
 import { PdfTranslatorSettingTab } from './settings';
 import { TranslationCache } from './translate/cache';
 import { previewEngineLabel, resolveEngine, translateText } from './translate/engine';
-import { DEFAULT_SETTINGS } from './types';
+import { DEFAULT_SETTINGS, glossarySignature } from './types';
 import type { PdfSelection, PdfTranslatorSettings } from './types';
 import { TranslateBubble } from './ui/bubble';
 import { TranslationCard } from './ui/card';
@@ -17,21 +20,29 @@ const SECRET_ID = 'pst-deepseek-api-key';
 /**
  * PDF 划词翻译。
  *
- * 选区 → 气泡 → 译文卡片 →（可选）记入 Markdown 笔记。
+ * 选区 → 气泡 → 译文卡片（流式/取消）→ 记入笔记 / 译文历史。
  */
 export default class PdfTranslatorPlugin extends Plugin {
 	settings: PdfTranslatorSettings = { ...DEFAULT_SETTINGS };
+	history!: HistoryStore;
 
 	private bubble: TranslateBubble | null = null;
 	private card: TranslationCard | null = null;
 	private pendingTimer: number | null = null;
 	private cache: TranslationCache | null = null;
 	private lastMarkdownView: MarkdownView | null = null;
+	private activeController: AbortController | null = null;
+	private scannedNoticeShown = false;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
-		await this.initCache();
+		await this.initStores();
 		this.addSettingTab(new PdfTranslatorSettingTab(this.app, this));
+
+		this.registerView(
+			HISTORY_VIEW_TYPE,
+			(leaf) => new TranslationHistoryView(leaf, this),
+		);
 
 		this.addCommand({
 			id: 'translate-selection',
@@ -48,27 +59,42 @@ export default class PdfTranslatorPlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: 'open-history',
+			name: '打开译文历史',
+			callback: () => {
+				void this.activateHistoryView();
+			},
+		});
+
+		this.addRibbonIcon('languages', '译文历史', () => {
+			void this.activateHistoryView();
+		});
+
 		this.registerDomEvent(activeDocument, 'pointerup', this.handlePointerUp, true);
 		this.registerDomEvent(activeDocument, 'pointerdown', this.handlePointerDown, true);
 		this.registerDomEvent(activeDocument, 'keydown', this.handleKeyDown, true);
 		this.registerDomEvent(activeWindow, 'scroll', this.handleViewportChange, true);
-		this.registerEvent(this.app.workspace.on('active-leaf-change', this.trackActiveMarkdownView));
-		this.trackActiveMarkdownView();
+		this.registerEvent(this.app.workspace.on('active-leaf-change', this.handleActiveLeafChange));
+		this.handleActiveLeafChange();
 
 		logDebug('loaded', this.manifest.version);
 	}
 
 	onunload(): void {
+		this.cancelActiveTranslation();
 		this.clearPending();
 		this.destroyOverlays();
 		this.cache?.dispose();
 		this.cache = null;
+		this.history?.dispose();
 		logDebug('unloaded');
 	}
 
 	async loadSettings(): Promise<void> {
 		const stored = (await this.loadData()) as Partial<PdfTranslatorSettings> | null;
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, stored ?? {});
+		if (!Array.isArray(this.settings.glossary)) this.settings.glossary = [];
 
 		const legacyKey = this.settings.apiKey?.trim() ?? '';
 		if (this.hasSecretStorage()) {
@@ -108,6 +134,23 @@ export default class PdfTranslatorPlugin extends Plugin {
 		await this.cache?.clear();
 	}
 
+	async clearHistory(): Promise<void> {
+		await this.history?.clear();
+		this.refreshHistoryView();
+	}
+
+	/** 从历史记录插入笔记。 */
+	insertHistoryEntry(entry: HistoryEntry): boolean {
+		const file = entry.filePath ? this.app.vault.getAbstractFileByPath(entry.filePath) : null;
+		return this.insertBlock(
+			entry.text,
+			entry.translation,
+			entry.page,
+			file instanceof TFile ? file : null,
+			entry.engineLabel,
+		);
+	}
+
 	private readSecret(): string {
 		try {
 			return this.app.secretStorage.getSecret(SECRET_ID) ?? '';
@@ -125,29 +168,41 @@ export default class PdfTranslatorPlugin extends Plugin {
 		}
 	}
 
-	private async initCache(): Promise<void> {
+	private async initStores(): Promise<void> {
 		const dir = `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
 		const adapter = this.app.vault.adapter;
-		this.cache = new TranslationCache({
-			load: async () => {
+
+		const io = {
+			load: async (name: string): Promise<string | null> => {
 				try {
-					return await adapter.read(`${dir}/cache.json`);
+					return await adapter.read(`${dir}/${name}`);
 				} catch {
 					return null;
 				}
 			},
-			save: async (data) => {
+			save: async (name: string, data: string): Promise<void> => {
 				try {
-					await adapter.write(`${dir}/cache.json`, data);
+					await adapter.write(`${dir}/${name}`, data);
 				} catch (error) {
-					logError('cache save failed', error);
+					logError('store save failed', error);
 				}
 			},
+		};
+
+		this.cache = new TranslationCache({
+			load: () => io.load('cache.json'),
+			save: (data) => io.save('cache.json', data),
 		});
-		await this.cache.load();
+		this.history = new HistoryStore({
+			load: () => io.load('history.json'),
+			save: (data) => io.save('history.json', data),
+		});
+
+		await Promise.all([this.cache.load(), this.history.load()]);
 	}
 
-	private readonly trackActiveMarkdownView = (): void => {
+	private readonly handleActiveLeafChange = (): void => {
+		this.scannedNoticeShown = false;
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (view) this.lastMarkdownView = view;
 	};
@@ -162,6 +217,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 			this.pendingTimer = null;
 			const selection = getPdfSelection();
 			if (!selection) {
+				this.maybeWarnScanned(target);
 				this.destroyBubble();
 				return;
 			}
@@ -183,10 +239,22 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.destroyBubble();
 	};
 
+	private maybeWarnScanned(target: Element | null): void {
+		if (this.scannedNoticeShown) return;
+		const container = target?.closest('.pdf-container');
+		if (!container) return;
+		const page =
+			target?.closest('[data-page-number]') ?? container.querySelector('[data-page-number]');
+		if (!page || page.querySelector('.textLayer span')) return;
+		this.scannedNoticeShown = true;
+		new Notice('这个 PDF 没有可选择的文本层（可能是扫描版），暂不支持划词翻译。');
+	}
+
 	private showBubble(selection: PdfSelection): void {
 		this.destroyBubble();
 		logDebug('selection captured', {
 			page: selection.page,
+			crossPage: selection.crossPage,
 			chars: selection.text.length,
 			text: selection.text.slice(0, 80),
 		});
@@ -197,11 +265,15 @@ export default class PdfTranslatorPlugin extends Plugin {
 
 	private async translate(selection: PdfSelection): Promise<void> {
 		this.clearPending();
+		this.cancelActiveTranslation();
 		this.destroyBubble();
 		this.destroyCard();
 
 		const pdfFile = this.getActivePdfFile();
 		let engineLabelForNote = previewEngineLabel(this.settings);
+		if (selection.crossPage) {
+			new Notice('选区跨页，页码以起始页为准。');
+		}
 
 		const card = new TranslationCard(
 			{
@@ -210,11 +282,20 @@ export default class PdfTranslatorPlugin extends Plugin {
 				engineLabel: engineLabelForNote,
 				onClose: () => this.destroyCard(),
 				onInsert: (translation) =>
-					this.insertTranslation(translation, selection, pdfFile, engineLabelForNote),
+					this.insertBlock(
+						selection.text,
+						translation,
+						selection.page,
+						pdfFile,
+						engineLabelForNote,
+					),
 			},
 			selection.anchorRect,
 		);
 		this.card = card;
+
+		const controller = new AbortController();
+		this.activeController = controller;
 
 		try {
 			const engine = resolveEngine(this.settings);
@@ -222,6 +303,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 				engine,
 				engine === 'openai' ? this.settings.model : '',
 				this.settings.targetLang,
+				glossarySignature(this.settings.glossary),
 				selection.text,
 			);
 
@@ -233,7 +315,12 @@ export default class PdfTranslatorPlugin extends Plugin {
 				return;
 			}
 
-			const result = await translateText(this.settings, selection.text);
+			const result = await translateText(this.settings, selection.text, {
+				signal: controller.signal,
+				onChunk: (_delta, full) => {
+					if (this.card === card) card.appendChunk(full);
+				},
+			});
 			if (this.card !== card) return;
 
 			engineLabelForNote = result.engineLabel;
@@ -241,44 +328,77 @@ export default class PdfTranslatorPlugin extends Plugin {
 			if (this.settings.cacheEnabled) {
 				this.cache?.set(cacheKey, result.text, result.engineLabel);
 			}
+			this.recordHistory(selection, result.text, result.engineLabel, pdfFile);
 			logDebug('translated', result.engineLabel, `${result.text.length} chars`);
 		} catch (error) {
+			if (isAbortError(error)) return;
 			if (this.card !== card) return;
 			const message = error instanceof Error ? error.message : String(error);
 			card.setError(message);
 			logError('translation failed', error);
+		} finally {
+			if (this.activeController === controller) this.activeController = null;
 		}
 	}
 
-	private getActivePdfFile(): TFile | null {
-		const view = this.app.workspace.activeLeaf?.view as { file?: TFile } | undefined;
-		const file = view?.file;
-		return file && file.extension === 'pdf' ? file : null;
+	private recordHistory(
+		selection: PdfSelection,
+		translation: string,
+		engineLabel: string,
+		pdfFile: TFile | null,
+	): void {
+		this.history.add({
+			text: selection.text,
+			translation,
+			page: selection.page,
+			fileName: pdfFile?.basename ?? '未知文件',
+			filePath: pdfFile?.path ?? '',
+			engineLabel,
+		});
+		this.refreshHistoryView();
 	}
 
-	private insertTranslation(
+	/**
+	 * 找到当前 PDF 选区所属的文件。
+	 *
+	 * 侧边栏（如译文历史）获得焦点时 activeLeaf 不是 PDF，因此先按 DOM 找选区所在的
+	 * PDF 视图，再回退到活跃视图。
+	 */
+	private getActivePdfFile(): TFile | null {
+		const active = this.app.workspace.activeLeaf?.view as { file?: TFile } | undefined;
+		if (active?.file && active.file.extension === 'pdf') return active.file;
+
+		const anchor = activeWindow.getSelection()?.anchorNode;
+		const element =
+			anchor instanceof Element ? anchor : (anchor?.parentElement ?? null);
+		const container = element?.closest('.pdf-container');
+		if (!container) return null;
+
+		for (const leaf of this.app.workspace.getLeavesOfType('pdf')) {
+			const view = leaf.view as unknown as { containerEl?: HTMLElement; file?: TFile };
+			if (view.containerEl?.contains(container) && view.file) return view.file;
+		}
+		return null;
+	}
+
+	private insertBlock(
+		original: string,
 		translation: string,
-		selection: PdfSelection,
+		page: number | null,
 		pdfFile: TFile | null,
 		engineLabel: string,
 	): boolean {
 		const active = this.app.workspace.getActiveViewOfType(MarkdownView);
 		const target = active ?? this.lastMarkdownView;
 		if (!target?.file) {
-			new Notice('请先打开一篇 Markdown 笔记，再点「记入笔记」。');
+			new Notice('请先打开一篇 Markdown 笔记，再试「记入笔记」。');
 			return false;
 		}
 
 		try {
 			const block = buildTranslationBlock(
 				this.app,
-				{
-					original: selection.text,
-					translation,
-					page: selection.page,
-					engineLabel,
-					pdfFile,
-				},
+				{ original, translation, page, engineLabel, pdfFile },
 				target.file.path,
 			);
 
@@ -296,12 +416,31 @@ export default class PdfTranslatorPlugin extends Plugin {
 		}
 	}
 
+	private async activateHistoryView(): Promise<void> {
+		const leaf = this.app.workspace.getRightLeaf(false);
+		if (!leaf) return;
+		await leaf.setViewState({ type: HISTORY_VIEW_TYPE, active: true });
+		await this.app.workspace.revealLeaf(leaf);
+	}
+
+	private refreshHistoryView(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(HISTORY_VIEW_TYPE)) {
+			if (leaf.view instanceof TranslationHistoryView) leaf.view.refresh();
+		}
+	}
+
+	private cancelActiveTranslation(): void {
+		this.activeController?.abort();
+		this.activeController = null;
+	}
+
 	private destroyBubble(): void {
 		this.bubble?.destroy();
 		this.bubble = null;
 	}
 
 	private destroyCard(): void {
+		this.cancelActiveTranslation();
 		this.card?.destroy();
 		this.card = null;
 	}
@@ -318,4 +457,8 @@ export default class PdfTranslatorPlugin extends Plugin {
 			this.pendingTimer = null;
 		}
 	}
+}
+
+function isAbortError(error: unknown): boolean {
+	return error instanceof Error && error.name === 'AbortError';
 }

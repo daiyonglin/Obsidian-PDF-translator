@@ -29,8 +29,14 @@ export class TranslationCache {
 
 	constructor(private readonly io: CacheIO) {}
 
-	static key(engineId: string, model: string, targetLang: string, text: string): string {
-		return `${engineId}|${model}|${targetLang}|${hash(text)}`;
+	static key(
+		engineId: string,
+		model: string,
+		targetLang: string,
+		glossarySignature: string,
+		text: string,
+	): string {
+		return `${engineId}|${model}|${targetLang}|${hash(glossarySignature)}|${hash(text)}`;
 	}
 
 	async load(): Promise<void> {

@@ -15,6 +15,16 @@ export interface PdfTranslatorSettings {
 	targetLang: string;
 	/** 是否使用本地翻译缓存。 */
 	cacheEnabled: boolean;
+	/** 是否优先使用流式输出（失败自动回退非流式）。 */
+	streaming: boolean;
+	/** 术语表：优先采用的译法。 */
+	glossary: GlossaryEntry[];
+}
+
+/** 术语表条目。 */
+export interface GlossaryEntry {
+	source: string;
+	target: string;
 }
 
 export const DEFAULT_SETTINGS: PdfTranslatorSettings = {
@@ -24,6 +34,8 @@ export const DEFAULT_SETTINGS: PdfTranslatorSettings = {
 	model: 'deepseek-chat',
 	targetLang: 'zh-CN',
 	cacheEnabled: true,
+	streaming: true,
+	glossary: [],
 };
 
 /** 设置页展示的引擎选项；新增引擎时在此追加。 */
@@ -47,6 +59,16 @@ export interface PdfSelection {
 	text: string;
 	/** 页码（从 1 开始）；无法确定时为 null。 */
 	page: number | null;
+	/** 选区是否跨越了多页。 */
+	crossPage: boolean;
 	/** 选区最后一个字符的屏幕坐标，用于定位浮层。 */
 	anchorRect: DOMRect;
+}
+
+/** 术语表签名，用于让缓存键感知术语变化。 */
+export function glossarySignature(glossary: GlossaryEntry[]): string {
+	return glossary
+		.map((entry) => `${entry.source.trim()}=>${entry.target.trim()}`)
+		.sort()
+		.join('|');
 }

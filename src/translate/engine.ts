@@ -15,6 +15,12 @@ export interface TranslationOutput {
 	engineId: ResolvedEngine;
 }
 
+export interface TranslateOptions {
+	signal?: AbortSignal;
+	/** 流式回调：delta 为本次增量，full 为当前完整译文。 */
+	onChunk?: (delta: string, full: string) => void;
+}
+
 /**
  * 根据设置解析实际使用的引擎。
  *
@@ -48,22 +54,40 @@ export function previewEngineLabel(settings: PdfTranslatorSettings): string {
 export async function translateText(
 	settings: PdfTranslatorSettings,
 	text: string,
+	options: TranslateOptions = {},
 ): Promise<TranslationOutput> {
 	const input = text.trim();
 	if (!input) throw new Error('选区为空');
+	throwIfAborted(options.signal);
 
 	const engine = resolveEngine(settings);
-	if (engine === 'openai') return translateWithOpenAiCompatible(settings, input);
-	return translateWithGoogleFree(settings, input);
+	if (engine === 'openai') return translateWithOpenAiCompatible(settings, input, options);
+	return translateWithGoogleFree(settings, input, options);
 }
 
 async function translateWithOpenAiCompatible(
 	settings: PdfTranslatorSettings,
 	text: string,
+	options: TranslateOptions,
+): Promise<TranslationOutput> {
+	if (settings.streaming && options.onChunk) {
+		try {
+			return await translateWithOpenAiStream(settings, text, options);
+		} catch (error) {
+			// 仅对网络/CORS 层错误回退非流式；HTTP 错误与用户取消直接抛出。
+			if (isAbortError(error) || options.signal?.aborted) throw error;
+			if (!(error instanceof TypeError)) throw error;
+		}
+	}
+	return translateWithOpenAiRequest(settings, text, options);
+}
+
+async function translateWithOpenAiRequest(
+	settings: PdfTranslatorSettings,
+	text: string,
+	options: TranslateOptions,
 ): Promise<TranslationOutput> {
 	const url = `${settings.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-	const targetLabel = languageLabel(settings.targetLang);
-
 	const response = await withTimeout(
 		requestUrl({
 			url,
@@ -76,15 +100,14 @@ async function translateWithOpenAiCompatible(
 				model: settings.model,
 				temperature: 0.2,
 				stream: false,
-				messages: [
-					{ role: 'system', content: buildSystemPrompt(targetLabel) },
-					{ role: 'user', content: text },
-				],
+				messages: buildMessages(settings, text),
 			}),
 			throw: false,
 		}),
+		options.signal,
 	);
 
+	throwIfAborted(options.signal);
 	if (response.status < 200 || response.status >= 300) {
 		throw new Error(describeHttpError(response.status, response.text));
 	}
@@ -99,16 +122,92 @@ async function translateWithOpenAiCompatible(
 	};
 }
 
+async function translateWithOpenAiStream(
+	settings: PdfTranslatorSettings,
+	text: string,
+	options: TranslateOptions,
+): Promise<TranslationOutput> {
+	const url = `${settings.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+	const response = await fetch(url, {
+		method: 'POST',
+		headers: {
+			'Content-Type': 'application/json',
+			Authorization: `Bearer ${settings.apiKey.trim()}`,
+		},
+		body: JSON.stringify({
+			model: settings.model,
+			temperature: 0.2,
+			stream: true,
+			messages: buildMessages(settings, text),
+		}),
+		signal: options.signal,
+	});
+
+	if (!response.ok) {
+		const body = await response.text().catch(() => '');
+		throw new Error(describeHttpError(response.status, body));
+	}
+	if (!response.body) throw new Error('流式响应不可用。');
+
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+	let full = '';
+
+	while (true) {
+		const { done, value } = await reader.read();
+		if (done) break;
+
+		buffer += decoder.decode(value, { stream: true });
+		const events = buffer.split('\n\n');
+		buffer = events.pop() ?? '';
+
+		for (const event of events) {
+			for (const line of event.split('\n')) {
+				if (!line.startsWith('data:')) continue;
+				const data = line.slice(5).trim();
+				if (!data || data === '[DONE]') continue;
+				try {
+					const json = JSON.parse(data) as {
+						choices?: Array<{ delta?: { content?: unknown } }>;
+					};
+					const delta = json.choices?.[0]?.delta?.content;
+					if (typeof delta === 'string' && delta) {
+						full += delta;
+						options.onChunk?.(delta, full);
+					}
+				} catch {
+					// 忽略无法解析的心跳/注释行。
+				}
+			}
+		}
+	}
+
+	const result = full.trim();
+	if (!result) throw new Error('翻译接口返回了空结果。');
+
+	return {
+		text: result,
+		engineLabel: `DeepSeek · ${settings.model}`,
+		engineId: 'openai',
+	};
+}
+
 async function translateWithGoogleFree(
 	settings: PdfTranslatorSettings,
 	text: string,
+	options: TranslateOptions,
 ): Promise<TranslationOutput> {
 	const url =
 		'https://clients5.google.com/translate_a/t?client=dict-chrome-ex' +
 		`&sl=auto&tl=${encodeURIComponent(settings.targetLang)}&q=${encodeURIComponent(text)}`;
 
-	const response = await withTimeout(requestUrl({ url, method: 'GET', throw: false }));
+	const response = await withTimeout(
+		requestUrl({ url, method: 'GET', throw: false }),
+		options.signal,
+	);
 
+	throwIfAborted(options.signal);
 	if (response.status < 200 || response.status >= 300) {
 		throw new Error(
 			`免费翻译接口请求失败（HTTP ${response.status}）。可以在设置中填写 API Key，或稍后重试。`,
@@ -121,13 +220,32 @@ async function translateWithGoogleFree(
 	return { text: translated, engineLabel: 'Google 免费翻译', engineId: 'google' };
 }
 
-function buildSystemPrompt(targetLabel: string): string {
+function buildMessages(
+	settings: PdfTranslatorSettings,
+	text: string,
+): Array<{ role: 'system' | 'user'; content: string }> {
+	return [
+		{ role: 'system', content: buildSystemPrompt(languageLabel(settings.targetLang), settings) },
+		{ role: 'user', content: text },
+	];
+}
+
+function buildSystemPrompt(targetLabel: string, settings: PdfTranslatorSettings): string {
+	const terms = settings.glossary
+		.map((entry) => ({ source: entry.source.trim(), target: entry.target.trim() }))
+		.filter((entry) => entry.source && entry.target);
+
+	const glossaryLine =
+		terms.length > 0
+			? `\n术语表（必须优先采用以下译法）：\n${terms.map((term) => `- ${term.source} → ${term.target}`).join('\n')}`
+			: '';
+
 	return `你是专业的学术论文译者。请把用户提供的文本翻译成${targetLabel}。
 要求：
 1. 准确、忠实，不增删信息；术语使用领域通用译法；
 2. 公式、变量名、引用标记（如 [12]）、专有名词保持原样；
 3. 长句先直译再润色，保持学术书面语，不口语化；
-4. 只输出译文，不要解释、不要加引号。`;
+4. 只输出译文，不要解释、不要加引号。${glossaryLine}`;
 }
 
 function languageLabel(code: string): string {
@@ -162,16 +280,36 @@ function describeHttpError(status: number, body: string): string {
 	return `翻译请求失败（HTTP ${status}）${detail ? `：${detail}` : ''}`;
 }
 
-async function withTimeout<T>(promise: Promise<T>): Promise<T> {
+function isAbortError(error: unknown): boolean {
+	return error instanceof Error && error.name === 'AbortError';
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+	if (signal?.aborted) {
+		throw new DOMException('翻译已取消', 'AbortError');
+	}
+}
+
+async function withTimeout<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
 	let timer: number | undefined;
+	let abortHandler: (() => void) | undefined;
+
 	const timeout = new Promise<never>((_resolve, reject) => {
 		timer = window.setTimeout(() => {
 			reject(new Error(`翻译请求超时（${REQUEST_TIMEOUT_MS / 1000} 秒）。`));
 		}, REQUEST_TIMEOUT_MS);
 	});
+
+	const aborted = new Promise<never>((_resolve, reject) => {
+		if (!signal) return;
+		abortHandler = () => reject(new DOMException('翻译已取消', 'AbortError'));
+		signal.addEventListener('abort', abortHandler, { once: true });
+	});
+
 	try {
-		return await Promise.race([promise, timeout]);
+		return await Promise.race([promise, timeout, aborted]);
 	} finally {
 		if (timer !== undefined) window.clearTimeout(timer);
+		if (signal && abortHandler) signal.removeEventListener('abort', abortHandler);
 	}
 }
