@@ -20,7 +20,6 @@ const SECRET_ID = 'pst-deepseek-api-key';
 
 interface AppendState {
 	card: TranslationCard;
-	fragments: string[];
 	page: number | null;
 	pdfFile: TFile | null;
 }
@@ -43,6 +42,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private scannedNoticeShown = false;
 	private appendState: AppendState | null = null;
 	private translationPdfFile: TFile | null = null;
+	private currentFragments: string[] = [];
 	private saveTimer: number | null = null;
 
 	async onload(): Promise<void> {
@@ -310,7 +310,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 
 		const pdfFile = this.getActivePdfFile();
 		this.translationPdfFile = pdfFile;
-		let engineLabelForNote = previewEngineLabel(this.settings);
+		this.currentFragments = [selection.text];
 		if (selection.crossPage) {
 			new Notice('选区跨页，页码以起始页为准。');
 		}
@@ -319,38 +319,72 @@ export default class PdfTranslatorPlugin extends Plugin {
 			{
 				page: selection.page,
 				original: selection.text,
-				engineLabel: engineLabelForNote,
+				engineLabel: previewEngineLabel(this.settings),
 				onClose: () => this.destroyCard(),
 				onAppend: () => this.beginAppend(),
-				onInsert: (translation) =>
-					this.insertBlock(
-						selection.text,
+				onRetranslate: () => {
+					void this.retranslateCard();
+				},
+				onUndoAppend: () => this.undoAppend(),
+				onInsert: (translation) => {
+					const current = this.card;
+					if (!current) return false;
+					return this.insertBlock(
+						current.getOriginalText(),
 						translation,
-						selection.page,
+						current.getPage(),
 						pdfFile,
-						engineLabelForNote,
-					),
+						current.getEngineLabel(),
+					);
+				},
 			},
 			selection.anchorRect,
 		);
 		this.card = card;
+		await this.runCardTranslation(card, selection.text, selection.page, pdfFile, {
+			useCache: true,
+			recordHistory: true,
+		});
+	}
 
+	private async runCardTranslation(
+		card: TranslationCard,
+		text: string,
+		page: number | null,
+		pdfFile: TFile | null,
+		options: { useCache: boolean; recordHistory: boolean },
+	): Promise<void> {
+		this.cancelActiveTranslation();
+		card.setLoading();
 		const controller = new AbortController();
 		this.activeController = controller;
 
 		try {
 			const engine = resolveEngine(this.settings);
-			const cacheKey = this.buildCacheKey(engine, selection.text);
+			const cacheKey = this.buildCacheKey(engine, text);
 
-			const cached = this.settings.cacheEnabled ? this.cache?.get(cacheKey) : undefined;
-			if (cached) {
-				engineLabelForNote = cached.engineLabel;
-				card.setTranslation(cached.text, { engineLabel: cached.engineLabel, cached: true });
-				logDebug('cache hit', cacheKey);
-				return;
+			if (options.useCache && this.settings.cacheEnabled) {
+				const cached = this.cache?.get(cacheKey);
+				if (cached) {
+					card.setTranslation(cached.text, {
+						engineLabel: cached.engineLabel,
+						cached: true,
+					});
+					if (options.recordHistory) {
+						this.recordHistoryText(
+							text,
+							page,
+							cached.text,
+							cached.engineLabel,
+							pdfFile,
+						);
+					}
+					logDebug('cache hit', cacheKey);
+					return;
+				}
 			}
 
-			const result = await translateText(this.settings, selection.text, {
+			const result = await translateText(this.settings, text, {
 				signal: controller.signal,
 				onChunk: (_delta, full) => {
 					if (this.card === card) card.appendChunk(full);
@@ -358,18 +392,13 @@ export default class PdfTranslatorPlugin extends Plugin {
 			});
 			if (this.card !== card) return;
 
-			engineLabelForNote = result.engineLabel;
 			card.setTranslation(result.text, { engineLabel: result.engineLabel });
 			if (this.settings.cacheEnabled) {
 				this.cache?.set(cacheKey, result.text, result.engineLabel);
 			}
-			this.recordHistoryText(
-				selection.text,
-				selection.page,
-				result.text,
-				result.engineLabel,
-				pdfFile,
-			);
+			if (options.recordHistory) {
+				this.recordHistoryText(text, page, result.text, result.engineLabel, pdfFile);
+			}
 			logDebug('translated', result.engineLabel, `${result.text.length} chars`);
 		} catch (error) {
 			if (isAbortError(error)) return;
@@ -380,6 +409,35 @@ export default class PdfTranslatorPlugin extends Plugin {
 		} finally {
 			if (this.activeController === controller) this.activeController = null;
 		}
+	}
+
+	private async retranslateCard(): Promise<void> {
+		const card = this.card;
+		if (!card) return;
+		await this.runCardTranslation(
+			card,
+			card.getOriginalText(),
+			card.getPage(),
+			this.translationPdfFile,
+			{ useCache: false, recordHistory: false },
+		);
+	}
+
+	private undoAppend(): void {
+		const card = this.card;
+		if (!card || this.currentFragments.length <= 1) return;
+		this.currentFragments.pop();
+		const combined = joinFragments(this.currentFragments);
+		card.setOriginal(combined);
+		card.setMergedCount(this.currentFragments.length);
+		new Notice('已撤销上一次追加，正在重新翻译…');
+		void this.runCardTranslation(
+			card,
+			combined,
+			card.getPage(),
+			this.translationPdfFile,
+			{ useCache: true, recordHistory: false },
+		);
 	}
 
 	private recordHistoryText(
@@ -411,7 +469,6 @@ export default class PdfTranslatorPlugin extends Plugin {
 
 		this.appendState = {
 			card,
-			fragments: [card.getOriginalText()],
 			page: card.getPage(),
 			pdfFile: this.translationPdfFile,
 		};
@@ -431,66 +488,18 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.appendState = null;
 		state.card.setAppendArmed(false);
 
-		const fragments = [...state.fragments, selection.text];
-		const combined = joinFragments(fragments);
+		this.currentFragments = [...this.currentFragments, selection.text];
+		const combined = joinFragments(this.currentFragments);
 		state.card.setOriginal(combined);
-		state.card.setMergedCount(fragments.length);
-		new Notice(`已合并 ${fragments.length} 段选区，正在重新翻译…`);
-		void this.retranslateCombined(state, combined);
-	}
-
-	private async retranslateCombined(state: AppendState, text: string): Promise<void> {
-		this.cancelActiveTranslation();
-		const card = state.card;
-		card.setLoading();
-		const controller = new AbortController();
-		this.activeController = controller;
-
-		try {
-			const engine = resolveEngine(this.settings);
-			const cacheKey = this.buildCacheKey(engine, text);
-			const cached = this.settings.cacheEnabled ? this.cache?.get(cacheKey) : undefined;
-			if (cached) {
-				card.setTranslation(cached.text, { engineLabel: cached.engineLabel, cached: true });
-				this.recordHistoryText(
-					text,
-					state.page,
-					cached.text,
-					cached.engineLabel,
-					state.pdfFile,
-				);
-				return;
-			}
-
-			const result = await translateText(this.settings, text, {
-				signal: controller.signal,
-				onChunk: (_delta, full) => {
-					if (this.card === card) card.appendChunk(full);
-				},
-			});
-			if (this.card !== card) return;
-
-			card.setTranslation(result.text, { engineLabel: result.engineLabel });
-			if (this.settings.cacheEnabled) {
-				this.cache?.set(cacheKey, result.text, result.engineLabel);
-			}
-			this.recordHistoryText(
-				text,
-				state.page,
-				result.text,
-				result.engineLabel,
-				state.pdfFile,
-			);
-			logDebug('appended translation', result.engineLabel, `${text.length} chars`);
-		} catch (error) {
-			if (isAbortError(error)) return;
-			if (this.card !== card) return;
-			const message = error instanceof Error ? error.message : String(error);
-			card.setError(message);
-			logError('append translation failed', error);
-		} finally {
-			if (this.activeController === controller) this.activeController = null;
-		}
+		state.card.setMergedCount(this.currentFragments.length);
+		new Notice(`已合并 ${this.currentFragments.length} 段选区，正在重新翻译…`);
+		void this.runCardTranslation(
+			state.card,
+			combined,
+			state.page,
+			state.pdfFile,
+			{ useCache: true, recordHistory: true },
+		);
 	}
 
 	private buildCacheKey(engine: 'openai' | 'google', text: string): string {

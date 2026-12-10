@@ -12,15 +12,15 @@ export class TranslateBubble {
 	readonly el: HTMLDivElement;
 
 	constructor(selection: PdfSelection, onTranslate: () => void) {
-		const el = document.createElement('div');
+		const el = createDiv();
 		el.className = 'pst-bubble';
 		el.setAttribute('role', 'button');
 
-		const glyph = document.createElement('span');
+		const glyph = createSpan();
 		glyph.className = 'pst-bubble-glyph';
 		glyph.textContent = '译';
 
-		const label = document.createElement('span');
+		const label = createSpan();
 		label.textContent = '翻译';
 
 		el.append(glyph, label);

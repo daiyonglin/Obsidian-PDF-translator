@@ -1,3 +1,5 @@
+import { setIcon } from 'obsidian';
+
 const VIEWPORT_MARGIN = 12;
 const GAP = 10;
 const CARD_WIDTH = 420;
@@ -10,6 +12,10 @@ export interface TranslationCardContext {
 	onInsert?: (translation: string) => Promise<boolean> | boolean;
 	/** 「追加选区」回调：进入/退出合并模式。 */
 	onAppend?: () => void;
+	/** 重新翻译当前原文。 */
+	onRetranslate?: () => void;
+	/** 撤销上一次追加。 */
+	onUndoAppend?: () => void;
 	/** 关闭卡片。 */
 	onClose?: () => void;
 }
@@ -36,6 +42,8 @@ export class TranslationCard {
 	private readonly copyButton: HTMLButtonElement;
 	private readonly insertButton: HTMLButtonElement | null;
 	private readonly appendButton: HTMLButtonElement | null;
+	private readonly undoButton: HTMLButtonElement | null;
+	private readonly retranslateButton: HTMLButtonElement | null;
 
 	private currentTranslation = '';
 	private currentEngineLabel: string;
@@ -52,35 +60,37 @@ export class TranslationCard {
 		this.currentEngineLabel = context.engineLabel;
 		this.originalText = context.original;
 
-		const el = document.createElement('div');
+		const el = createDiv();
 		el.className = 'pst-card';
 
-		const { head, metaEl } = buildHeader(context);
+		const { head, metaEl, undoButton, retranslateButton } = buildHeader(context);
 		this.metaEl = metaEl;
+		this.undoButton = undoButton;
+		this.retranslateButton = retranslateButton;
 		el.appendChild(head);
 		this.attachDrag(head);
 
-		const body = document.createElement('div');
+		const body = createDiv();
 		body.className = 'pst-card-body';
 
-		const source = document.createElement('div');
+		const source = createDiv();
 		source.className = 'pst-source';
 		source.textContent = context.original;
 		source.title = '点击展开/收起原文';
 		source.addEventListener('click', () => source.classList.toggle('is-expanded'));
 
-		const translation = document.createElement('div');
+		const translation = createDiv();
 		translation.className = 'pst-translation pst-loading';
 		translation.textContent = '翻译中…';
 
 		body.append(source, translation);
 		el.appendChild(body);
 
-		const footer = document.createElement('div');
+		const footer = createDiv();
 		footer.className = 'pst-card-foot';
 
 		if (context.onInsert) {
-			const insert = document.createElement('button');
+			const insert = createEl('button');
 			insert.className = 'pst-btn pst-btn-primary';
 			insert.type = 'button';
 			insert.textContent = '记入笔记';
@@ -94,7 +104,7 @@ export class TranslationCard {
 			this.insertButton = null;
 		}
 
-		const copy = document.createElement('button');
+		const copy = createEl('button');
 		copy.className = 'pst-btn';
 		copy.type = 'button';
 		copy.textContent = '复制译文';
@@ -106,7 +116,7 @@ export class TranslationCard {
 		this.copyButton = copy;
 
 		if (context.onAppend) {
-			const append = document.createElement('button');
+			const append = createEl('button');
 			append.className = 'pst-btn';
 			append.type = 'button';
 			append.textContent = '追加选区';
@@ -118,7 +128,7 @@ export class TranslationCard {
 			this.appendButton = null;
 		}
 
-		const hint = document.createElement('span');
+		const hint = createSpan();
 		hint.className = 'pst-foot-note';
 		hint.textContent = 'Esc 关闭';
 		footer.appendChild(hint);
@@ -137,7 +147,7 @@ export class TranslationCard {
 		if (!text) return;
 		this.pendingChunk = text;
 		if (this.chunkFrame !== null) return;
-		this.chunkFrame = requestAnimationFrame(() => {
+		this.chunkFrame = window.requestAnimationFrame(() => {
 			this.chunkFrame = null;
 			const value = this.pendingChunk;
 			this.pendingChunk = null;
@@ -162,6 +172,7 @@ export class TranslationCard {
 			this.appendButton.disabled = false;
 			this.setAppendArmed(false);
 		}
+		this.setHeaderBusy(false);
 		this.updateMeta(options?.cached === true);
 
 		if (!this.positionLocked) positionCard(this.el, this.anchor);
@@ -177,6 +188,7 @@ export class TranslationCard {
 			this.appendButton.disabled = true;
 			this.setAppendArmed(false);
 		}
+		this.setHeaderBusy(true);
 	}
 
 	setError(message: string): void {
@@ -188,6 +200,7 @@ export class TranslationCard {
 		this.copyButton.disabled = true;
 		if (this.insertButton) this.insertButton.disabled = true;
 		if (this.appendButton) this.appendButton.disabled = true;
+		this.setHeaderBusy(false);
 	}
 
 	/** 更新合并后的原文（追加选区用）。 */
@@ -200,6 +213,7 @@ export class TranslationCard {
 	/** 显示「合并了 N 段」。 */
 	setMergedCount(count: number): void {
 		this.mergedCount = count;
+		if (this.undoButton) this.undoButton.classList.toggle('pst-hidden', count <= 1);
 		this.updateMeta(false);
 	}
 
@@ -216,6 +230,15 @@ export class TranslationCard {
 
 	getPage(): number | null {
 		return this.context.page;
+	}
+
+	getEngineLabel(): string {
+		return this.currentEngineLabel;
+	}
+
+	private setHeaderBusy(busy: boolean): void {
+		if (this.retranslateButton) this.retranslateButton.disabled = busy;
+		if (this.undoButton) this.undoButton.disabled = busy;
 	}
 
 	getTranslation(): string {
@@ -319,19 +342,24 @@ export class TranslationCard {
 	}
 }
 
-function buildHeader(context: TranslationCardContext): { head: HTMLDivElement; metaEl: HTMLSpanElement } {
-	const head = document.createElement('div');
+function buildHeader(context: TranslationCardContext): {
+	head: HTMLDivElement;
+	metaEl: HTMLSpanElement;
+	undoButton: HTMLButtonElement | null;
+	retranslateButton: HTMLButtonElement | null;
+} {
+	const head = createDiv();
 	head.className = 'pst-card-head';
 
-	const glyph = document.createElement('span');
+	const glyph = createSpan();
 	glyph.className = 'pst-card-glyph';
 	glyph.textContent = '译';
 
-	const title = document.createElement('span');
+	const title = createSpan();
 	title.className = 'pst-card-title';
 	title.textContent = '译文';
 
-	const meta = document.createElement('span');
+	const meta = createSpan();
 	meta.className = 'pst-card-meta';
 	meta.textContent = [
 		context.page ? `p.${context.page}` : '页码未知',
@@ -339,18 +367,41 @@ function buildHeader(context: TranslationCardContext): { head: HTMLDivElement; m
 		context.engineLabel,
 	].join(' · ');
 
-	const spacer = document.createElement('span');
+	const spacer = createSpan();
 	spacer.className = 'pst-spacer';
 
-	const close = document.createElement('button');
-	close.className = 'pst-icon-btn';
-	close.type = 'button';
-	close.setAttribute('aria-label', '关闭译文卡片');
-	close.textContent = '×';
-	close.addEventListener('click', () => context.onClose?.());
+	const undoButton = context.onUndoAppend
+		? createHeaderButton('undo-2', '撤销上一次追加', context.onUndoAppend)
+		: null;
+	if (undoButton) undoButton.classList.add('pst-hidden');
 
-	head.append(glyph, title, meta, spacer, close);
-	return { head, metaEl: meta };
+	const retranslateButton = context.onRetranslate
+		? createHeaderButton('refresh-cw', '重新翻译', context.onRetranslate)
+		: null;
+
+	const close = createHeaderButton('x', '关闭译文卡片', () => context.onClose?.());
+
+	head.append(glyph, title, meta, spacer);
+	if (undoButton) head.appendChild(undoButton);
+	if (retranslateButton) head.appendChild(retranslateButton);
+	head.appendChild(close);
+
+	return { head, metaEl: meta, undoButton, retranslateButton };
+}
+
+function createHeaderButton(
+	icon: string,
+	label: string,
+	onClick: () => void,
+): HTMLButtonElement {
+	const button = createEl('button');
+	button.className = 'pst-icon-btn';
+	button.type = 'button';
+	button.setAttribute('aria-label', label);
+	button.title = label;
+	setIcon(button, icon);
+	button.addEventListener('click', onClick);
+	return button;
 }
 
 function positionCard(el: HTMLElement, anchor: DOMRect): void {

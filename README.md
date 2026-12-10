@@ -15,7 +15,7 @@ Select text in an Obsidian PDF, translate it in place, stitch selections broken 
 
 - **Inline translation** — select text in a PDF and a small “翻译” bubble appears; click it, or assign a hotkey in **Settings → Hotkeys** and use that.
 - **Selection stitching** — for sentences interrupted by formulas, figures, tables or column/page breaks, click **追加选区** on the card and select the next fragment; the fragments are joined and re-translated as one passage.
-- **Translation card** — original text (collapsible), streamed translation, page number, engine, copy, retranslate, close; drag the title bar to move it out of the way.
+- **Translation card** — original text (collapsible), streamed translation, page number, engine; retranslate, undo the last appended selection, drag the title bar to move it out of the way.
 - **Save to notes** — insert a quote callout with the original text, translation, engine/time and a `[[paper.pdf#page=N]]` link. Undoable with `Ctrl+Z`.
 - **Translation history** — searchable sidebar with copy / insert to note / delete.
 - **Glossary** — manage term pairs (add, edit, delete, search); paste-import or file-import from `.txt` / `.csv` / `.json`; export to clipboard. Terms are injected into the LLM prompt and participate in the cache key.
@@ -32,7 +32,7 @@ Select text in an Obsidian PDF, translate it in place, stitch selections broken 
 
 **From the release (easiest)**
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.0).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.1).
 2. Put them in `<Vault>/.obsidian/plugins/pdf-translator/`.
 3. Restart Obsidian (or reload the vault), then enable **PDF Inline Translator** in **Settings → Community plugins**.
 
@@ -130,7 +130,7 @@ MIT
 
 - **划词即译**：PDF 中选中文字，出现「翻译」气泡；点击翻译，或在 **设置 → 快捷键** 中为「翻译 PDF 选区」命令绑定快捷键。
 - **选区拼接**：句子被公式、图表、分栏或换页打断时，点卡片上的「追加选区」，再选下一段，插件会自动合并并重新翻译。
-- **译文卡片**：原文折叠、流式译文、页码、引擎、复制、重译、关闭；标题栏可拖动。
+- **译文卡片**：原文折叠、流式译文、页码、引擎；可重新翻译、撤销上一次追加选区；标题栏可拖动。
 - **记入笔记**：生成包含原文、译文、引擎/时间与 `[[论文.pdf#page=N]]` 链接的引用块，支持 `Ctrl+Z` 撤销。
 - **译文历史**：侧边栏搜索、复制、记入笔记、删除。
 - **术语表**：增删改查、搜索；支持粘贴导入，或从 `.txt` / `.csv` / `.json` 文件导入；可导出到剪贴板。术语会注入提示词并参与缓存键。
@@ -147,7 +147,7 @@ MIT
 
 **从 Release 安装（最简单）**
 
-1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.0)下载 `main.js`、`manifest.json`、`styles.css`；
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.1)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用「PDF Inline Translator」。
 

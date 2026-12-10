@@ -95,7 +95,7 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				});
 			});
 
-		const fileInput = document.createElement('input');
+		const fileInput = createEl('input');
 		fileInput.type = 'file';
 		fileInput.accept = '.txt,.md,.csv,.json';
 		fileInput.className = 'pst-hidden-file-input';

@@ -353,6 +353,10 @@
 	display: none;
 }
 
+.pst-hidden {
+	display: none !important;
+}
+
 /* 术语表 */
 .pst-glossary-list {
 	margin-top: 4px;

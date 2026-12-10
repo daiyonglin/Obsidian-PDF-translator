@@ -92,10 +92,10 @@ export class TranslationHistoryView extends ItemView {
 	}
 
 	private buildItem(entry: HistoryEntry): HTMLDivElement {
-		const item = document.createElement('div');
+		const item = createDiv();
 		item.className = 'pst-history-item';
 
-		const meta = document.createElement('div');
+		const meta = createDiv();
 		meta.className = 'pst-history-meta';
 		const pageLabel = entry.page ? `p.${entry.page}` : '页码未知';
 		meta.textContent = [
@@ -105,18 +105,18 @@ export class TranslationHistoryView extends ItemView {
 			moment(entry.ts).format('MM-DD HH:mm'),
 		].join(' · ');
 
-		const source = document.createElement('div');
+		const source = createDiv();
 		source.className = 'pst-history-source';
 		source.textContent = entry.text;
 
-		const translation = document.createElement('div');
+		const translation = createDiv();
 		translation.className = 'pst-history-translation';
 		translation.textContent = entry.translation;
 
-		const actions = document.createElement('div');
+		const actions = createDiv();
 		actions.className = 'pst-history-actions';
 
-		const copy = document.createElement('button');
+		const copy = createEl('button');
 		copy.className = 'pst-btn';
 		copy.textContent = '复制';
 		copy.addEventListener('click', () => {
@@ -126,7 +126,7 @@ export class TranslationHistoryView extends ItemView {
 			);
 		});
 
-		const insert = document.createElement('button');
+		const insert = createEl('button');
 		insert.className = 'pst-btn';
 		insert.textContent = '记入笔记';
 		insert.addEventListener('click', () => {
@@ -134,7 +134,7 @@ export class TranslationHistoryView extends ItemView {
 			if (ok) new Notice('已记入笔记');
 		});
 
-		const remove = document.createElement('button');
+		const remove = createEl('button');
 		remove.className = 'pst-btn';
 		remove.textContent = '删除';
 		remove.addEventListener('click', () => {
