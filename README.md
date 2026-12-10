@@ -1,6 +1,6 @@
-# PDF 划词翻译 · PDF Selection Translator
+# PDF Inline Translator · PDF 划词翻译
 
-Select text in an Obsidian PDF, translate it in place, and save the result to your Markdown notes.
+Select text in an Obsidian PDF, translate it in place, stitch selections broken by formulas or layout, and save the result to your Markdown notes.
 
 ![Translation card](docs/images/card.png)
 
@@ -34,7 +34,7 @@ Select text in an Obsidian PDF, translate it in place, and save the result to yo
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.0).
 2. Put them in `<Vault>/.obsidian/plugins/pdf-translator/`.
-3. Restart Obsidian (or reload the vault), then enable **PDF 划词翻译** in **Settings → Community plugins**.
+3. Restart Obsidian (or reload the vault), then enable **PDF Inline Translator** in **Settings → Community plugins**.
 
 **From source**
 
@@ -148,7 +148,7 @@ MIT
 
 1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.0)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
-3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用「PDF 划词翻译」。
+3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用「PDF Inline Translator」。
 
 **从源码构建**
 
