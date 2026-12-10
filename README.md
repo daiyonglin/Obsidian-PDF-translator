@@ -47,7 +47,7 @@ Select text in an Obsidian PDF, translate it in place, and save the result to yo
 
 3. Restart Obsidian (or reload the vault), then enable **PDF 划词翻译** in **Settings → Community plugins**.
 
-**BRAT** — add this repository as a beta plugin in [BRAT](https://github.com/TfTHacker/obsidian42-brat).
+**BRAT** — after a GitHub release is published, add this repository as a beta plugin in [BRAT](https://github.com/TfTHacker/obsidian42-brat). The plugin is not in the community plugin list yet.
 
 ### Usage
 
@@ -164,7 +164,7 @@ MIT
 
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用「PDF 划词翻译」。
 
-也可以用 **BRAT** 添加本仓库作为 beta 插件。
+发布 GitHub Release 后，也可以用 **BRAT** 添加本仓库作为 beta 插件；目前尚未上架社区插件市场。
 
 ### 使用
 
