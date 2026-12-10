@@ -23,11 +23,7 @@ export class TranslateBubble {
 		const label = document.createElement('span');
 		label.textContent = '翻译';
 
-		const kbd = document.createElement('span');
-		kbd.className = 'pst-bubble-kbd';
-		kbd.textContent = 'Ctrl+Shift+Y';
-
-		el.append(glyph, label, kbd);
+		el.append(glyph, label);
 
 		// 阻止 pointerdown 抢走焦点/清除选区，保证 click 能稳定触发。
 		el.addEventListener('pointerdown', (event) => event.preventDefault());

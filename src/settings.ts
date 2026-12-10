@@ -44,9 +44,9 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 					text
 						.setPlaceholder('https://api.deepseek.com')
 						.setValue(this.plugin.settings.baseUrl)
-						.onChange(async (value) => {
+						.onChange((value) => {
 							this.plugin.settings.baseUrl = value.trim() || 'https://api.deepseek.com';
-							await this.plugin.saveSettings();
+							this.plugin.scheduleSaveSettings();
 						}),
 				);
 
@@ -57,9 +57,9 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 					text
 						.setPlaceholder('deepseek-chat')
 						.setValue(this.plugin.settings.model)
-						.onChange(async (value) => {
+						.onChange((value) => {
 							this.plugin.settings.model = value.trim() || 'deepseek-chat';
-							await this.plugin.saveSettings();
+							this.plugin.scheduleSaveSettings();
 						}),
 				);
 
@@ -95,6 +95,17 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				});
 			});
 
+		const fileInput = document.createElement('input');
+		fileInput.type = 'file';
+		fileInput.accept = '.txt,.md,.csv,.json';
+		fileInput.className = 'pst-hidden-file-input';
+		fileInput.addEventListener('change', () => {
+			const file = fileInput.files?.[0];
+			if (file) void this.importGlossaryFile(file);
+			fileInput.value = '';
+		});
+		containerEl.appendChild(fileInput);
+
 		new Setting(containerEl)
 			.setName('术语表')
 			.setDesc('术语会注入 DeepSeek 提示词，并参与缓存键；修改后旧译文不会命中。')
@@ -106,8 +117,13 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				}),
 			)
 			.addButton((button) =>
-				button.setButtonText('导入').onClick(() => {
+				button.setButtonText('粘贴导入').onClick(() => {
 					this.openImportModal();
+				}),
+			)
+			.addButton((button) =>
+				button.setButtonText('从文件导入').onClick(() => {
+					fileInput.click();
 				}),
 			)
 			.addButton((button) =>
@@ -204,18 +220,18 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 					text
 						.setPlaceholder('原词，例如 attention')
 						.setValue(entry.source)
-						.onChange(async (value) => {
+						.onChange((value) => {
 							entry.source = value;
-							await this.plugin.saveSettings();
+							this.plugin.scheduleSaveSettings();
 						}),
 				)
 				.addText((text) =>
 					text
 						.setPlaceholder('译法，例如 注意力')
 						.setValue(entry.target)
-						.onChange(async (value) => {
+						.onChange((value) => {
 							entry.target = value;
-							await this.plugin.saveSettings();
+							this.plugin.scheduleSaveSettings();
 						}),
 				)
 				.addExtraButton((button) =>
@@ -243,10 +259,39 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 			new Notice('没有识别到术语，请使用「原词 = 译法」格式。');
 			return;
 		}
+		await this.mergeGlossary(parsed);
+	}
 
+	private async importGlossaryFile(file: File): Promise<void> {
+		let text = '';
+		try {
+			text = await file.text();
+		} catch {
+			new Notice('读取文件失败');
+			return;
+		}
+
+		const extension = file.name.split('.').pop()?.toLowerCase();
+		let terms: GlossaryEntry[] = [];
+		if (extension === 'json') {
+			terms = parseGlossaryJson(text);
+		} else if (extension === 'csv') {
+			terms = parseGlossaryText(text, ',');
+		} else {
+			terms = parseGlossaryText(text);
+		}
+
+		if (terms.length === 0) {
+			new Notice('文件中没有识别到术语（支持 txt / csv / json）');
+			return;
+		}
+		await this.mergeGlossary(terms);
+	}
+
+	private async mergeGlossary(terms: GlossaryEntry[]): Promise<void> {
 		let added = 0;
 		let updated = 0;
-		for (const term of parsed) {
+		for (const term of terms) {
 			const existing = this.plugin.settings.glossary.find(
 				(entry) => entry.source.trim().toLowerCase() === term.source.toLowerCase(),
 			);
@@ -285,20 +330,64 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 	}
 }
 
-function parseGlossaryText(text: string): GlossaryEntry[] {
-	return text
-		.split('\n')
+function parseGlossaryText(text: string, delimiter?: string): GlossaryEntry[] {
+	const lines = text
+		.split(/\r?\n/)
 		.map((line) => line.trim())
-		.filter((line) => line && !line.startsWith('#'))
-		.map((line) => {
-			const separator = line.includes('=>') ? '=>' : line.includes('\t') ? '\t' : '=';
-			const index = line.indexOf(separator);
-			if (index < 0) return null;
-			const source = line.slice(0, index).trim();
-			const target = line.slice(index + separator.length).trim();
-			return source && target ? { source, target } : null;
-		})
-		.filter((entry): entry is GlossaryEntry => entry !== null);
+		.filter((line) => line && !line.startsWith('#'));
+
+	const result: GlossaryEntry[] = [];
+	for (const [index, line] of lines.entries()) {
+		const separator = delimiter ?? (line.includes('=>') ? '=>' : line.includes('\t') ? '\t' : '=');
+		const position = line.indexOf(separator);
+		if (position < 0) continue;
+
+		const source = line.slice(0, position).trim();
+		const target = line.slice(position + separator.length).trim();
+		if (!source || !target) continue;
+
+		// 跳过 CSV 表头。
+		if (
+			index === 0 &&
+			/^(source|term|word|原词|原文)$/i.test(source) &&
+			/^(target|translation|meaning|译法|译文)$/i.test(target)
+		) {
+			continue;
+		}
+		result.push({ source, target });
+	}
+	return result;
+}
+
+function parseGlossaryJson(text: string): GlossaryEntry[] {
+	try {
+		const data = JSON.parse(text) as unknown;
+		if (Array.isArray(data)) {
+			return data
+				.map((item) => {
+					if (!item || typeof item !== 'object') return null;
+					const record = item as Record<string, unknown>;
+					const source = record.source ?? record.term ?? record.word;
+					const target = record.target ?? record.translation ?? record.meaning;
+					return typeof source === 'string' && typeof target === 'string'
+						? { source: source.trim(), target: target.trim() }
+						: null;
+				})
+				.filter((entry): entry is GlossaryEntry => !!entry && !!entry.source && !!entry.target);
+		}
+		if (data && typeof data === 'object') {
+			return Object.entries(data as Record<string, unknown>)
+				.map(([source, target]) =>
+					typeof target === 'string'
+						? { source: source.trim(), target: target.trim() }
+						: null,
+				)
+				.filter((entry): entry is GlossaryEntry => !!entry && !!entry.source && !!entry.target);
+		}
+	} catch {
+		return [];
+	}
+	return [];
 }
 
 

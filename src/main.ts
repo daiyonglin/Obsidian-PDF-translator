@@ -42,6 +42,8 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private activeController: AbortController | null = null;
 	private scannedNoticeShown = false;
 	private appendState: AppendState | null = null;
+	private translationPdfFile: TFile | null = null;
+	private saveTimer: number | null = null;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -53,12 +55,19 @@ export default class PdfTranslatorPlugin extends Plugin {
 			(leaf) => new TranslationHistoryView(leaf, this),
 		);
 
+		// 旧版本的「双语对照」视图已移除，清理升级后遗留的空白标签页。
+		const cleanupLegacyViews = (): void => {
+			for (const leaf of this.app.workspace.getLeavesOfType('pst-bilingual')) {
+				leaf.detach();
+			}
+		};
+		cleanupLegacyViews();
+		this.app.workspace.onLayoutReady(cleanupLegacyViews);
+
 
 		this.addCommand({
 			id: 'translate-selection',
 			name: '翻译 PDF 选区',
-			// Ctrl+Shift+T is taken by "撤销关闭的标签页" by default, so use Y (译).
-			hotkeys: [{ modifiers: ['Mod', 'Shift'], key: 'Y' }],
 			callback: () => {
 				const selection = getPdfSelection();
 				if (!selection) {
@@ -94,6 +103,11 @@ export default class PdfTranslatorPlugin extends Plugin {
 	onunload(): void {
 		this.cancelActiveTranslation();
 		this.clearPending();
+		if (this.saveTimer !== null) {
+			window.clearTimeout(this.saveTimer);
+			this.saveTimer = null;
+			void this.saveSettings();
+		}
 		this.destroyOverlays();
 		this.cache?.dispose();
 		this.cache = null;
@@ -126,6 +140,15 @@ export default class PdfTranslatorPlugin extends Plugin {
 			apiKey: this.hasSecretStorage() ? '' : this.settings.apiKey,
 		};
 		await this.saveData(data);
+	}
+
+	/** 文本输入防抖保存，减少设置项的磁盘写入。 */
+	scheduleSaveSettings(): void {
+		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => {
+			this.saveTimer = null;
+			void this.saveSettings();
+		}, 400);
 	}
 
 	async updateApiKey(value: string): Promise<void> {
@@ -286,6 +309,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.destroyCard();
 
 		const pdfFile = this.getActivePdfFile();
+		this.translationPdfFile = pdfFile;
 		let engineLabelForNote = previewEngineLabel(this.settings);
 		if (selection.crossPage) {
 			new Notice('选区跨页，页码以起始页为准。');
@@ -389,7 +413,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 			card,
 			fragments: [card.getOriginalText()],
 			page: card.getPage(),
-			pdfFile: this.getActivePdfFile(),
+			pdfFile: this.translationPdfFile,
 		};
 		card.setAppendArmed(true);
 		new Notice('请继续选择要合并的文字（可跨栏/跨页），选中后会自动合并翻译。');
@@ -486,9 +510,6 @@ export default class PdfTranslatorPlugin extends Plugin {
 	 * PDF 视图，再回退到活跃视图。
 	 */
 	private getActivePdfFile(): TFile | null {
-		const active = this.app.workspace.activeLeaf?.view as { file?: TFile } | undefined;
-		if (active?.file && active.file.extension === 'pdf') return active.file;
-
 		const anchor = activeWindow.getSelection()?.anchorNode;
 		const element = anchor instanceof Element ? anchor : (anchor?.parentElement ?? null);
 		return element ? this.getPdfFileForElement(element) : null;

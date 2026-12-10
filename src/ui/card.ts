@@ -43,6 +43,8 @@ export class TranslationCard {
 	private mergedCount = 0;
 	private positionLocked = false;
 	private dragAbort: AbortController | null = null;
+	private pendingChunk: string | null = null;
+	private chunkFrame: number | null = null;
 
 	constructor(context: TranslationCardContext, anchor: DOMRect) {
 		this.context = context;
@@ -52,7 +54,6 @@ export class TranslationCard {
 
 		const el = document.createElement('div');
 		el.className = 'pst-card';
-		el.style.width = `${CARD_WIDTH}px`;
 
 		const { head, metaEl } = buildHeader(context);
 		this.metaEl = metaEl;
@@ -131,15 +132,24 @@ export class TranslationCard {
 		positionCard(el, anchor);
 	}
 
-	/** 流式输出：追加显示当前完整译文（按钮保持禁用，直到最终结果）。 */
+	/** 流式输出：按动画帧批量更新，避免每个 token 都触发一次重排。 */
 	appendChunk(text: string): void {
 		if (!text) return;
-		this.translationEl.classList.remove('pst-loading');
-		this.translationEl.classList.add('pst-streaming');
-		this.translationEl.textContent = text;
+		this.pendingChunk = text;
+		if (this.chunkFrame !== null) return;
+		this.chunkFrame = requestAnimationFrame(() => {
+			this.chunkFrame = null;
+			const value = this.pendingChunk;
+			this.pendingChunk = null;
+			if (value === null) return;
+			this.translationEl.classList.remove('pst-loading');
+			this.translationEl.classList.add('pst-streaming');
+			this.translationEl.textContent = value;
+		});
 	}
 
 	setTranslation(text: string, options?: SetTranslationOptions): void {
+		this.cancelChunkFrame();
 		this.translationEl.classList.remove('pst-streaming');
 		this.currentTranslation = text;
 		if (options?.engineLabel) this.currentEngineLabel = options.engineLabel;
@@ -170,6 +180,7 @@ export class TranslationCard {
 	}
 
 	setError(message: string): void {
+		this.cancelChunkFrame();
 		this.currentTranslation = '';
 		this.translationEl.classList.remove('pst-loading');
 		this.translationEl.classList.add('pst-error');
@@ -216,9 +227,18 @@ export class TranslationCard {
 	}
 
 	destroy(): void {
+		this.cancelChunkFrame();
 		this.dragAbort?.abort();
 		this.dragAbort = null;
 		this.el.remove();
+	}
+
+	private cancelChunkFrame(): void {
+		if (this.chunkFrame !== null) {
+			cancelAnimationFrame(this.chunkFrame);
+			this.chunkFrame = null;
+		}
+		this.pendingChunk = null;
 	}
 
 	private updateMeta(cached: boolean): void {

@@ -13,12 +13,12 @@ Select text in an Obsidian PDF, translate it in place, and save the result to yo
 
 ### Features
 
-- **Inline translation** — select text in a PDF and a small “翻译” bubble appears; click it or press `Ctrl+Shift+Y`.
+- **Inline translation** — select text in a PDF and a small “翻译” bubble appears; click it, or assign a hotkey in **Settings → Hotkeys** and use that.
 - **Selection stitching** — for sentences interrupted by formulas, figures, tables or column/page breaks, click **追加选区** on the card and select the next fragment; the fragments are joined and re-translated as one passage.
 - **Translation card** — original text (collapsible), streamed translation, page number, engine, copy, retranslate, close; drag the title bar to move it out of the way.
 - **Save to notes** — insert a quote callout with the original text, translation, engine/time and a `[[paper.pdf#page=N]]` link. Undoable with `Ctrl+Z`.
 - **Translation history** — searchable sidebar with copy / insert to note / delete.
-- **Glossary** — manage term pairs (add, edit, delete, search, import, export); terms are injected into the LLM prompt and participate in the cache key.
+- **Glossary** — manage term pairs (add, edit, delete, search); paste-import or file-import from `.txt` / `.csv` / `.json`; export to clipboard. Terms are injected into the LLM prompt and participate in the cache key.
 - **Engines** — DeepSeek / any OpenAI-compatible endpoint (automatic, or fixed), with Google free translation as a no-key fallback.
 - **Privacy-first** — the plugin only sends the selected text when you click translate or press the shortcut. No telemetry, no vault upload.
 
@@ -52,7 +52,7 @@ Select text in an Obsidian PDF, translate it in place, and save the result to yo
 ### Usage
 
 1. Open a text-layer PDF.
-2. Select a sentence — click **翻译** or press `Ctrl+Shift+Y`.
+2. Select a sentence — click **翻译**. To use a keyboard shortcut, assign one to the command **Translate PDF selection** in **Settings → Hotkeys** (for example `Ctrl+Shift+Y`). No default hotkey is set, to avoid conflicts with your existing shortcuts.
 3. In the card you can:
    - **追加选区** — select more text (next column, next page, after a figure) to merge and re-translate;
    - **记入笔记** — append a quote callout to the last edited Markdown note;
@@ -99,7 +99,7 @@ Real papers often break a sentence with math symbols, a figure, or a column/page
 | Base URL / Model | Any OpenAI-compatible endpoint, e.g. `https://api.deepseek.com` + `deepseek-chat` |
 | API key | Stored in Obsidian SecretStorage, never written to `data.json` |
 | Target language | 简体中文 / 繁體中文 / English / 日本語 |
-| Glossary | Term pairs, injected into prompts and cache key |
+| Glossary | Term pairs; search, paste import, file import (txt/csv/json), export to clipboard |
 | Streaming | Stream DeepSeek output, fall back to non-streaming |
 | Cache | Skip duplicate requests; clear cache |
 | History | Clear translation history |
@@ -130,12 +130,12 @@ MIT
 
 ### 功能
 
-- **划词即译**：PDF 中选中文字，出现「翻译」气泡；点击或按 `Ctrl+Shift+Y` 翻译。
+- **划词即译**：PDF 中选中文字，出现「翻译」气泡；点击翻译，或在 **设置 → 快捷键** 中为「翻译 PDF 选区」命令绑定快捷键。
 - **选区拼接**：句子被公式、图表、分栏或换页打断时，点卡片上的「追加选区」，再选下一段，插件会自动合并并重新翻译。
 - **译文卡片**：原文折叠、流式译文、页码、引擎、复制、重译、关闭；标题栏可拖动。
 - **记入笔记**：生成包含原文、译文、引擎/时间与 `[[论文.pdf#page=N]]` 链接的引用块，支持 `Ctrl+Z` 撤销。
 - **译文历史**：侧边栏搜索、复制、记入笔记、删除。
-- **术语表**：增删改查、搜索、导入、导出；术语会注入提示词并参与缓存键。
+- **术语表**：增删改查、搜索；支持粘贴导入，或从 `.txt` / `.csv` / `.json` 文件导入；可导出到剪贴板。术语会注入提示词并参与缓存键。
 - **多引擎**：DeepSeek / 任意 OpenAI 兼容接口（自动或固定），无 Key 时可用 Google 免费翻译兜底。
 - **隐私优先**：只有点击翻译或按快捷键时才发送选中文本；无遥测、不上传笔记。
 
@@ -169,7 +169,7 @@ MIT
 ### 使用
 
 1. 打开一篇有文本层的 PDF。
-2. 选中一段文字，点「翻译」或按 `Ctrl+Shift+Y`。
+2. 选中一段文字，点「翻译」。如需快捷键，在 **设置 → 快捷键** 中为「翻译 PDF 选区」命令绑定（例如 `Ctrl+Shift+Y`）；插件默认不占用快捷键，避免与现有快捷键冲突。
 3. 在卡片上可以：
    - **追加选区**：继续选择下一段（可跨栏、跨页、跳过图表），合并后重新翻译；
    - **记入笔记**：把引用块追加到最近编辑的 Markdown 笔记；
@@ -206,7 +206,7 @@ MIT
 | 接口地址 / 模型 | 任意 OpenAI 兼容服务，如 `https://api.deepseek.com` + `deepseek-chat` |
 | API Key | 保存在 Obsidian SecretStorage，不写入 `data.json` |
 | 目标语言 | 简体中文 / 繁體中文 / English / 日本語 |
-| 术语表 | 术语对，注入提示词并参与缓存键；支持搜索/导入/导出 |
+| 术语表 | 术语对；支持搜索、粘贴导入、文件导入（txt/csv/json）、导出到剪贴板 |
 | 流式输出 | DeepSeek 逐字显示，失败自动回退 |
 | 翻译缓存 | 相同原文只请求一次，可清空 |
 | 译文历史 | 可清空 |
