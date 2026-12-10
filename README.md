@@ -30,22 +30,19 @@ Select text in an Obsidian PDF, translate it in place, and save the result to yo
 
 ### Installation
 
-**Manual (recommended for now)**
+**From the release (easiest)**
 
-1. Clone this repository and build:
-
-   ```bash
-   npm install
-   npm run build
-   ```
-
-2. Copy `main.js`, `manifest.json` and `styles.css` into:
-
-   ```
-   <Vault>/.obsidian/plugins/pdf-translator/
-   ```
-
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.0).
+2. Put them in `<Vault>/.obsidian/plugins/pdf-translator/`.
 3. Restart Obsidian (or reload the vault), then enable **PDF 划词翻译** in **Settings → Community plugins**.
+
+**From source**
+
+```bash
+npm install
+npm run build
+# then copy main.js, manifest.json and styles.css into the plugin folder above
+```
 
 **BRAT** — after a GitHub release is published, add this repository as a beta plugin in [BRAT](https://github.com/TfTHacker/obsidian42-brat). The plugin is not in the community plugin list yet.
 
@@ -147,22 +144,19 @@ MIT
 
 ### 安装
 
-**手动安装（当前推荐）**
+**从 Release 安装（最简单）**
 
-1. 克隆仓库并构建：
-
-   ```bash
-   npm install
-   npm run build
-   ```
-
-2. 把 `main.js`、`manifest.json`、`styles.css` 复制到：
-
-   ```
-   <仓库>/.obsidian/plugins/pdf-translator/
-   ```
-
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.0)下载 `main.js`、`manifest.json`、`styles.css`；
+2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用「PDF 划词翻译」。
+
+**从源码构建**
+
+```bash
+npm install
+npm run build
+# 再把 main.js、manifest.json、styles.css 复制到上面的插件目录
+```
 
 发布 GitHub Release 后，也可以用 **BRAT** 添加本仓库作为 beta 插件；目前尚未上架社区插件市场。
 
