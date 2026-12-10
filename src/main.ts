@@ -10,6 +10,7 @@ import { TranslationCache } from './translate/cache';
 import { previewEngineLabel, resolveEngine, translateText } from './translate/engine';
 import { DEFAULT_SETTINGS, glossarySignature } from './types';
 import type { PdfSelection, PdfTranslatorSettings } from './types';
+import { BILINGUAL_VIEW_TYPE, BilingualView } from './ui/bilingual-view';
 import { TranslateBubble } from './ui/bubble';
 import { TranslationCard } from './ui/card';
 import { logDebug, logError } from './utils/log';
@@ -33,6 +34,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private lastMarkdownView: MarkdownView | null = null;
 	private activeController: AbortController | null = null;
 	private scannedNoticeShown = false;
+	private bilingualSyncTimer: number | null = null;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -42,6 +44,10 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.registerView(
 			HISTORY_VIEW_TYPE,
 			(leaf) => new TranslationHistoryView(leaf, this),
+		);
+		this.registerView(
+			BILINGUAL_VIEW_TYPE,
+			(leaf) => new BilingualView(leaf, this),
 		);
 
 		this.addCommand({
@@ -67,6 +73,18 @@ export default class PdfTranslatorPlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: 'open-bilingual',
+			name: '打开双语对照',
+			callback: () => {
+				void this.activateBilingualView();
+			},
+		});
+
+		this.addRibbonIcon('columns-2', '双语对照', () => {
+			void this.activateBilingualView();
+		});
+
 		this.addRibbonIcon('languages', '译文历史', () => {
 			void this.activateHistoryView();
 		});
@@ -84,6 +102,10 @@ export default class PdfTranslatorPlugin extends Plugin {
 	onunload(): void {
 		this.cancelActiveTranslation();
 		this.clearPending();
+		if (this.bilingualSyncTimer !== null) {
+			window.clearTimeout(this.bilingualSyncTimer);
+			this.bilingualSyncTimer = null;
+		}
 		this.destroyOverlays();
 		this.cache?.dispose();
 		this.cache = null;
@@ -205,6 +227,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.scannedNoticeShown = false;
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (view) this.lastMarkdownView = view;
+		this.scheduleBilingualSync();
 	};
 
 	private readonly handlePointerUp = (event: MouseEvent): void => {
@@ -237,6 +260,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 
 	private readonly handleViewportChange = (): void => {
 		this.destroyBubble();
+		this.scheduleBilingualSync();
 	};
 
 	private maybeWarnScanned(target: Element | null): void {
@@ -369,16 +393,8 @@ export default class PdfTranslatorPlugin extends Plugin {
 		if (active?.file && active.file.extension === 'pdf') return active.file;
 
 		const anchor = activeWindow.getSelection()?.anchorNode;
-		const element =
-			anchor instanceof Element ? anchor : (anchor?.parentElement ?? null);
-		const container = element?.closest('.pdf-container');
-		if (!container) return null;
-
-		for (const leaf of this.app.workspace.getLeavesOfType('pdf')) {
-			const view = leaf.view as unknown as { containerEl?: HTMLElement; file?: TFile };
-			if (view.containerEl?.contains(container) && view.file) return view.file;
-		}
-		return null;
+		const element = anchor instanceof Element ? anchor : (anchor?.parentElement ?? null);
+		return element ? this.getPdfFileForElement(element) : null;
 	}
 
 	private insertBlock(
@@ -421,6 +437,64 @@ export default class PdfTranslatorPlugin extends Plugin {
 		if (!leaf) return;
 		await leaf.setViewState({ type: HISTORY_VIEW_TYPE, active: true });
 		await this.app.workspace.revealLeaf(leaf);
+	}
+
+	private async activateBilingualView(): Promise<void> {
+		const leaf = this.app.workspace.getRightLeaf(false);
+		if (!leaf) return;
+		await leaf.setViewState({ type: BILINGUAL_VIEW_TYPE, active: true });
+		await this.app.workspace.revealLeaf(leaf);
+	}
+
+	private scheduleBilingualSync(): void {
+		if (this.bilingualSyncTimer !== null) return;
+		this.bilingualSyncTimer = window.setTimeout(() => {
+			this.bilingualSyncTimer = null;
+			this.syncBilingualView();
+		}, 300);
+	}
+
+	private syncBilingualView(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(BILINGUAL_VIEW_TYPE)) {
+			if (leaf.view instanceof BilingualView) leaf.view.syncPage();
+		}
+	}
+
+	/** 页面视图使用的翻译入口：带缓存，不写历史。 */
+	async translateCached(
+		text: string,
+		signal?: AbortSignal,
+	): Promise<{ text: string; engineLabel: string; cached: boolean }> {
+		const engine = resolveEngine(this.settings);
+		const cacheKey = TranslationCache.key(
+			engine,
+			engine === 'openai' ? this.settings.model : '',
+			this.settings.targetLang,
+			glossarySignature(this.settings.glossary),
+			text,
+		);
+
+		const cached = this.settings.cacheEnabled ? this.cache?.get(cacheKey) : undefined;
+		if (cached) {
+			return { text: cached.text, engineLabel: cached.engineLabel, cached: true };
+		}
+
+		const result = await translateText(this.settings, text, { signal });
+		if (this.settings.cacheEnabled) {
+			this.cache?.set(cacheKey, result.text, result.engineLabel);
+		}
+		return { text: result.text, engineLabel: result.engineLabel, cached: false };
+	}
+
+	/** 根据 PDF 页面元素反查所属文件（侧边栏聚焦时也可靠）。 */
+	getPdfFileForElement(element: Element): TFile | null {
+		const container = element.closest('.pdf-container');
+		if (!container) return null;
+		for (const leaf of this.app.workspace.getLeavesOfType('pdf')) {
+			const view = leaf.view as unknown as { containerEl?: HTMLElement; file?: TFile };
+			if (view.containerEl?.contains(container) && view.file) return view.file;
+		}
+		return null;
 	}
 
 	private refreshHistoryView(): void {

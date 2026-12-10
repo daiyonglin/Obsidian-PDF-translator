@@ -2,7 +2,7 @@ import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 
 import type PdfTranslatorPlugin from './main';
 import { ENGINE_OPTIONS, TARGET_LANGUAGES } from './types';
-import type { EngineId, GlossaryEntry } from './types';
+import type { EngineId } from './types';
 
 /** 插件设置页：引擎、Key、语言、缓存。 */
 export class PdfTranslatorSettingTab extends PluginSettingTab {
@@ -94,16 +94,54 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('术语表')
-			.setDesc('一行一条，格式「原词 = 译法」，例如 attention = 注意力。术语会注入 DeepSeek 提示词；修改后缓存键会更新。')
-			.addTextArea((area) => {
-				area.inputEl.rows = 4;
-				area.setPlaceholder('attention = 注意力\ntransformer = Transformer');
-				area.setValue(glossaryToText(this.plugin.settings.glossary));
-				area.onChange(async (value) => {
-					this.plugin.settings.glossary = parseGlossary(value);
+			.setDesc('术语会注入 DeepSeek 提示词，并参与缓存键；修改后旧译文不会命中。')
+			.addButton((button) =>
+				button.setButtonText('添加术语').onClick(async () => {
+					this.plugin.settings.glossary.push({ source: '', target: '' });
 					await this.plugin.saveSettings();
-				});
+					this.display();
+				}),
+			);
+
+		this.plugin.settings.glossary.forEach((entry, index) => {
+			new Setting(containerEl)
+				.setClass('pst-glossary-row')
+				.addText((text) =>
+					text
+						.setPlaceholder('原词，例如 attention')
+						.setValue(entry.source)
+						.onChange(async (value) => {
+							entry.source = value;
+							await this.plugin.saveSettings();
+						}),
+				)
+				.addText((text) =>
+					text
+						.setPlaceholder('译法，例如 注意力')
+						.setValue(entry.target)
+						.onChange(async (value) => {
+							entry.target = value;
+							await this.plugin.saveSettings();
+						}),
+				)
+				.addExtraButton((button) =>
+					button
+						.setIcon('trash')
+						.setTooltip('删除这条术语')
+						.onClick(async () => {
+							this.plugin.settings.glossary.splice(index, 1);
+							await this.plugin.saveSettings();
+							this.display();
+						}),
+				);
+		});
+
+		if (this.plugin.settings.glossary.length === 0) {
+			containerEl.createEl('p', {
+				text: '还没有术语。点「添加术语」开始维护，例如 attention = 注意力。',
+				cls: 'setting-item-description',
 			});
+		}
 
 		new Setting(containerEl)
 			.setName('流式输出')
@@ -152,22 +190,4 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 	}
 }
 
-function glossaryToText(glossary: GlossaryEntry[]): string {
-	return glossary.map((entry) => `${entry.source} = ${entry.target}`).join('\n');
-}
 
-function parseGlossary(text: string): GlossaryEntry[] {
-	return text
-		.replace(/=>/g, '=')
-		.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => line.includes('='))
-		.map((line) => {
-			const index = line.indexOf('=');
-			return {
-				source: line.slice(0, index).trim(),
-				target: line.slice(index + 1).trim(),
-			};
-		})
-		.filter((entry) => entry.source && entry.target);
-}
