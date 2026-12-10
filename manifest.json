@@ -1,0 +1,9 @@
+{
+	"id": "pdf-translator",
+	"name": "PDF 划词翻译",
+	"version": "0.1.0",
+	"minAppVersion": "1.11.4",
+	"description": "在 PDF 视图中划选文本并就地翻译，译文可一键记入 Markdown 笔记。",
+	"author": "daiyo",
+	"isDesktopOnly": false
+}

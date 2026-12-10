@@ -1,0 +1,201 @@
+/*
+ * PDF 划词翻译的界面样式。
+ * 颜色全部取自 Obsidian 主题变量，自动适配深色/浅色主题。
+ */
+
+.pst-bubble {
+	position: fixed;
+	z-index: var(--layer-popover, 60);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 8px;
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	box-shadow: var(--shadow-s);
+	cursor: pointer;
+	font-size: 12px;
+	line-height: 1;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.pst-bubble:hover {
+	background: var(--background-modifier-hover);
+}
+
+.pst-bubble-glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 5px;
+	background: var(--background-modifier-hover);
+	color: var(--interactive-accent);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.pst-bubble-kbd {
+	padding: 1px 5px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 4px;
+	color: var(--text-faint);
+	font-size: 10px;
+}
+
+.pst-card {
+	position: fixed;
+	z-index: var(--layer-popover, 60);
+	display: flex;
+	flex-direction: column;
+	max-height: min(70vh, 560px);
+	overflow: hidden;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 10px;
+	background: var(--background-primary);
+	color: var(--text-normal);
+	box-shadow: var(--shadow-l);
+	font-size: 14px;
+}
+
+.pst-card-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-size: 12px;
+	color: var(--text-muted);
+}
+
+.pst-card-glyph {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 5px;
+	background: var(--background-modifier-hover);
+	color: var(--interactive-accent);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.pst-card-title {
+	color: var(--text-normal);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.pst-card-meta {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: var(--text-faint);
+	font-size: 11px;
+}
+
+.pst-spacer {
+	flex: 1;
+}
+
+.pst-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text-faint);
+	cursor: pointer;
+	font-size: 16px;
+	line-height: 1;
+}
+
+.pst-icon-btn:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.pst-card-body {
+	padding: 10px 12px;
+	overflow-y: auto;
+}
+
+.pst-source {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	margin-bottom: 10px;
+	padding-left: 10px;
+	border-left: 2px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	font-family: var(--font-text);
+	font-size: 12px;
+	line-height: 1.55;
+	cursor: pointer;
+}
+
+.pst-source.is-expanded {
+	display: block;
+	-webkit-line-clamp: unset;
+}
+
+.pst-translation {
+	color: var(--text-normal);
+	font-size: 14px;
+	line-height: 1.75;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.pst-translation.pst-loading {
+	color: var(--text-faint);
+}
+
+.pst-translation.pst-error {
+	color: var(--text-error);
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+.pst-card-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border-top: 1px solid var(--background-modifier-border);
+	font-size: 11px;
+}
+
+.pst-btn {
+	padding: 4px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	cursor: pointer;
+	font-size: 12px;
+}
+
+.pst-btn:hover:not(:disabled) {
+	background: var(--background-modifier-hover);
+}
+
+.pst-btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.pst-foot-note {
+	margin-left: auto;
+	color: var(--text-faint);
+}

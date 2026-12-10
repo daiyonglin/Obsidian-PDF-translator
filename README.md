@@ -1,0 +1,58 @@
+# PDF 划词翻译（PDF Translator）
+
+在 Obsidian 的 PDF 视图里划选文本，就地翻译，并把译文记入 Markdown 笔记。
+
+> 开发中（P1 技术验证已完成）。当前版本仅用于本地开发与测试，尚未发布。
+
+## 功能（当前）
+
+- PDF 文本层划选 → 「翻译」气泡 → 点击翻译
+- 译文卡片：原文折叠、译文、页码、字符数、引擎、复制、关闭
+- 快捷键 `Ctrl+Shift+Y` 翻译当前 PDF 选区
+- 引擎：OpenAI 兼容接口（默认 DeepSeek）；无 Key 时使用 Google 免费翻译兜底
+- 错误提示：401 / 429 / 超时 / 网络错误
+
+计划中（P2–P4）：记入笔记、流式输出、缓存、译文历史、术语表、与 PDF++ 高亮联动。
+
+## 安装（开发版）
+
+1. 克隆仓库，`npm install && npm run build`；
+2. 把 `main.js`、`manifest.json`、`styles.css` 复制到 `<Vault>/.obsidian/plugins/pdf-translator/`；
+3. 在 Obsidian 设置 → 第三方插件中启用。
+
+开发时推荐用目录联接（junction）代替复制，详见仓库 `scripts/launch-dev.ps1`。
+
+## 开发
+
+```bash
+npm install
+npm run dev      # watch 构建
+npm run build    # 类型检查 + 生产构建
+npm run lint     # ESLint（含 Obsidian 插件规则）
+```
+
+调试脚本（`scripts/`）：
+
+- `launch-dev.ps1`：启动隔离的 Obsidian 开发实例并打开测试库
+- `cdp.mjs`：通过 Chrome DevTools Protocol 执行 `eval` / `reload` / `click` / `hotkey` / `dragselect` / 截图
+- `unload-test.js`：验证禁用插件后 DOM 与监听器清理
+
+## 设置
+
+| 设置 | 说明 |
+|---|---|
+| API Key | DeepSeek 或其他 OpenAI 兼容服务的 Key（P1 暂存 data.json，P2 迁移到 SecretStorage） |
+| 接口地址 | 默认 `https://api.deepseek.com` |
+| 模型 | 默认 `deepseek-chat` |
+| 目标语言 | 简体中文 / 繁體中文 / English / 日本語 |
+| 无 Key 时使用免费翻译 | 使用 Google 免费接口兜底（非官方，可能不稳定） |
+
+## 隐私
+
+- 插件只在用户点击「翻译」或按快捷键时发送**选中的文本**；
+- 不收集遥测、不上传笔记或 PDF 文件；
+- 请求发往用户配置的翻译服务（默认 DeepSeek；兜底为 Google）。
+
+## 许可
+
+MIT
