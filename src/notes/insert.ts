@@ -1,4 +1,5 @@
-import { App, MarkdownView, moment, TFile } from 'obsidian';
+import { App, MarkdownView, TFile } from 'obsidian';
+import { formatLongTime } from '../utils/format';
 
 export interface TranslationBlockContext {
 	original: string;
@@ -36,7 +37,7 @@ export function buildTranslationBlock(
 		...translationLines.slice(1).map((line) => `> ${line}`),
 	].join('\n');
 
-	const footer = `> *${context.engineLabel} · ${moment().format('YYYY-MM-DD HH:mm')}*`;
+	const footer = `> *${context.engineLabel} · ${formatLongTime()}*`;
 
 	return [header, original, '>', translation, footer].join('\n');
 }

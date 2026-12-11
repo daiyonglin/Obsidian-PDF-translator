@@ -24,7 +24,7 @@ Select text in an Obsidian PDF, translate it in place, stitch selections broken 
 
 ### Requirements
 
-- Obsidian **1.11.4+** (desktop recommended).
+- Obsidian **1.13.0+** (desktop recommended).
 - A PDF with a real text layer (scanned PDFs are not supported; the plugin will tell you).
 - Optional: an API key for DeepSeek/OpenAI-compatible service, or use Google free fallback.
 
@@ -32,7 +32,7 @@ Select text in an Obsidian PDF, translate it in place, stitch selections broken 
 
 **From the release (easiest)**
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.1).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.2).
 2. Put them in `<Vault>/.obsidian/plugins/pdf-translator/`.
 3. Restart Obsidian (or reload the vault), then enable **PDF Inline Translator** in **Settings → Community plugins**.
 
@@ -139,7 +139,7 @@ MIT
 
 ### 环境要求
 
-- Obsidian **1.11.4+**（建议桌面端）。
+- Obsidian **1.13.0+**（建议桌面端）。
 - PDF 需要有文本层（扫描版不支持，插件会提示）。
 - 可选：DeepSeek/OpenAI 兼容服务的 API Key；不填则使用 Google 免费翻译。
 
@@ -147,7 +147,7 @@ MIT
 
 **从 Release 安装（最简单）**
 
-1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.1)下载 `main.js`、`manifest.json`、`styles.css`；
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.2)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用「PDF Inline Translator」。
 

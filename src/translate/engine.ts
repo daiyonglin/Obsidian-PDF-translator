@@ -128,7 +128,7 @@ async function translateWithOpenAiStream(
 	options: TranslateOptions,
 ): Promise<TranslationOutput> {
 	const url = `${settings.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-	const response = await fetch(url, {
+	const response = await window.fetch(url, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',

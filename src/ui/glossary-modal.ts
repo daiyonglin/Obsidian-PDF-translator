@@ -22,7 +22,7 @@ export class GlossaryImportModal extends Modal {
 
 		const textarea = contentEl.createEl('textarea', {
 			cls: 'pst-glossary-import-textarea',
-			attr: { rows: '8', placeholder: 'attention = 注意力\ntransformer = Transformer' },
+			attr: { rows: '8', placeholder: 'Attention = 注意力\ntransformer = 变换器' },
 		});
 		textarea.addEventListener('input', () => {
 			this.value = textarea.value;

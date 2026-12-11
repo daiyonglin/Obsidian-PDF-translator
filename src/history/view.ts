@@ -1,4 +1,5 @@
-import { ItemView, Notice, WorkspaceLeaf, moment, setIcon } from 'obsidian';
+import { ItemView, Notice, WorkspaceLeaf, setIcon } from 'obsidian';
+import { formatShortTime } from '../utils/format';
 
 import type PdfTranslatorPlugin from '../main';
 import type { HistoryEntry } from './store';
@@ -102,7 +103,7 @@ export class TranslationHistoryView extends ItemView {
 			entry.fileName,
 			pageLabel,
 			entry.engineLabel,
-			moment(entry.ts).format('MM-DD HH:mm'),
+			formatShortTime(entry.ts),
 		].join(' · ');
 
 		const source = createDiv();

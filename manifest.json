@@ -1,8 +1,8 @@
 {
 	"id": "pdf-translator",
 	"name": "PDF Inline Translator",
-	"version": "0.1.1",
-	"minAppVersion": "1.11.4",
+	"version": "0.1.2",
+	"minAppVersion": "1.13.1",
 	"description": "Translate selected text in PDFs inline, stitch broken selections, and save results to Markdown notes.",
 	"author": "daiyonglin",
 	"authorUrl": "https://github.com/daiyonglin",

@@ -353,8 +353,8 @@
 	display: none;
 }
 
-.pst-hidden {
-	display: none !important;
+.pst-card .pst-hidden {
+	display: none;
 }
 
 /* 术语表 */
