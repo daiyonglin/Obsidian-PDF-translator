@@ -138,7 +138,7 @@ The page link is generated with Obsidian's link settings, so it follows your pre
 
 #### Translation history
 
-Click the languages ribbon icon, or run **Open translation history**, to open the sidebar. History entries can be searched, copied, inserted into a note, or deleted. History is stored locally; clear it from settings at any time.
+Click the languages ribbon icon, or run **打开译文历史** (Open translation history), to open the sidebar. History entries can be searched, copied, inserted into a note, or deleted. History is stored locally; clear it from settings at any time.
 
 ![Translation history](docs/images/history.png)
 
