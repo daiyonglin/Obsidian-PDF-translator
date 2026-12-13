@@ -216,8 +216,9 @@ export class AssistantView extends ItemView {
 				: ['这篇论文的核心贡献是什么？', '解释一下这篇论文的方法。', '实验部分说明了什么？'];
 		const wrap = this.messagesEl.createDiv({ cls: 'pst-assistant-empty' });
 		wrap.createEl('p', { text: '可以这样开始：' });
+		const grid = wrap.createDiv({ cls: 'pst-assistant-suggestion-grid' });
 		for (const question of questions) {
-			const button = wrap.createEl('button', { cls: 'pst-assistant-suggestion', text: question });
+			const button = grid.createEl('button', { cls: 'pst-assistant-suggestion', text: question });
 			button.addEventListener('click', () => {
 				if (this.inputEl) this.inputEl.value = question;
 				void this.send();
@@ -256,13 +257,31 @@ export class AssistantView extends ItemView {
 		}
 		if (message.role === 'assistant') {
 			const actions = item.createDiv({ cls: 'pst-assistant-message-actions' });
-			const insert = actions.createEl('button', { cls: 'pst-btn', text: '插入笔记' });
+			const insert = actions.createEl('button', {
+				cls: 'pst-btn pst-tile-btn',
+				text: '总结并插入',
+				attr: { title: '额外调用一次模型生成精简总结，然后插入笔记' },
+			});
 			insert.addEventListener('click', () => {
 				const previous = this.findPreviousQuestion(message);
-				this.plugin.insertAssistantAnswer(previous, message.content, message.pages ?? []);
-				new Notice('已插入当前笔记');
+				const original = insert.textContent ?? '总结并插入';
+				insert.disabled = true;
+				insert.setText('总结中…');
+				void this.service
+					.summarizeForNote(previous, message.content)
+					.then((summary) => {
+						this.plugin.insertAssistantAnswer(previous, summary, message.pages ?? []);
+						new Notice('已生成精简总结并插入笔记');
+					})
+					.catch((error: unknown) => {
+						new Notice(error instanceof Error ? error.message : String(error));
+					})
+					.finally(() => {
+						insert.disabled = false;
+						insert.setText(original);
+					});
 			});
-			const copy = actions.createEl('button', { cls: 'pst-btn', text: '复制' });
+			const copy = actions.createEl('button', { cls: 'pst-btn pst-tile-btn', text: '复制全文' });
 			copy.addEventListener('click', () => {
 				void navigator.clipboard.writeText(message.content).then(() => new Notice('已复制'));
 			});

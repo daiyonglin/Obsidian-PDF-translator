@@ -1,7 +1,7 @@
 {
 	"id": "pdf-translator",
 	"name": "PDF Scholar",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"minAppVersion": "1.13.1",
 	"description": "Translate, ask and understand PDF papers inside Obsidian.",
 	"author": "daiyonglin",

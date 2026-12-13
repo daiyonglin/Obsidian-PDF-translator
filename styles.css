@@ -750,3 +750,101 @@
 	color: var(--text-faint);
 	margin-bottom: 2px;
 }
+
+/* 阅读助手：磁贴风格（全部使用 Obsidian 主题变量） */
+.pst-assistant-message {
+	border-radius: 9px;
+	background: var(--background-secondary);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+	transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.pst-assistant-message.is-assistant {
+	border-left: 2px solid var(--interactive-accent);
+}
+
+.pst-assistant-message.is-user {
+	border-left: 2px solid var(--background-modifier-border);
+}
+
+.pst-assistant-suggestion-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px;
+}
+
+.pst-assistant-suggestion {
+	width: auto;
+	margin: 0;
+	min-height: 42px;
+	padding: 8px 9px;
+	border-radius: 8px;
+	background: var(--background-primary);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+	line-height: 1.4;
+	white-space: normal;
+}
+
+.pst-assistant-suggestion:hover {
+	background: var(--background-modifier-hover);
+	border-color: var(--interactive-accent);
+	transform: translateY(-1px);
+	box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+.pst-assistant-message-actions {
+	gap: 5px;
+}
+
+.pst-tile-btn {
+	border-radius: 7px;
+	background: var(--background-primary);
+	border-color: var(--background-modifier-border);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
+}
+
+.pst-tile-btn:hover:not(:disabled) {
+	background: var(--background-modifier-hover);
+	transform: translateY(-1px);
+}
+
+.pst-assistant-composer {
+	margin: 0 10px 10px;
+	padding: 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 10px;
+	background: var(--background-secondary);
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.pst-assistant-input {
+	border-radius: 7px;
+	background: var(--background-primary);
+}
+
+.pst-assistant-attachment {
+	border-radius: 8px;
+	background: var(--background-primary);
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05);
+}
+
+.pst-bubble {
+	border-radius: 9px;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+
+.pst-bubble-action {
+	border-radius: 7px;
+}
+
+.pst-bubble-action:hover {
+	background: var(--background-modifier-hover);
+}
+
+.pst-memory-row {
+	border-radius: 8px;
+	padding: 8px;
+	margin-bottom: 6px;
+	background: var(--background-secondary);
+	border-bottom: none;
+}

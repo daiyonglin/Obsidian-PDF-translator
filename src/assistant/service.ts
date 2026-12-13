@@ -346,6 +346,35 @@ export class AssistantService {
 		return { text: full, pages: answerPages };
 	}
 
+	/** 额外调用一次模型，把完整回答压缩成适合记入笔记的精简总结。 */
+	async summarizeForNote(question: string, answer: string): Promise<string> {
+		const settings = this.getSettings();
+		if (!hasAssistantModel(settings)) {
+			throw new Error('阅读助手需要 OpenAI 兼容的 API Key。');
+		}
+		const prompt = `请把下面的论文问答压缩成适合写入阅读笔记的精简总结。
+
+问题：
+${question}
+
+完整回答：
+${answer.slice(0, 12_000)}
+
+要求：
+1. 用中文，保留关键结论、公式/符号和必要条件；
+2. 3-6 个要点，总长度 200-500 字；
+3. 保留回答中的页码引用（如 p.3），不要编造；
+4. 不要开头问候，不要重复问题；直接输出可粘贴的 Markdown 总结。`;
+		return chatCompletion(
+			settings,
+			[
+				{ role: 'system', content: '你负责把论文问答压缩成可追溯的阅读笔记总结。' },
+				{ role: 'user', content: prompt },
+			],
+			{ temperature: 0.2, maxTokens: 2500 },
+		);
+	}
+
 	cancel(): void {
 		this.controller?.abort();
 		this.controller = null;
