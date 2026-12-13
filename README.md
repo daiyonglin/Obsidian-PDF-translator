@@ -1,6 +1,7 @@
+# PDF Scholar
+
 <div align="center">
 	<img src="docs/images/icon-512.png" width="96" alt="PDF Scholar icon" />
-	<h1>PDF Scholar</h1>
 	<p><strong>Read, translate and understand research papers — without leaving Obsidian.</strong></p>
 	<p>PDF 划词翻译 · AI 阅读助手 · 论文记忆</p>
 	<p>
@@ -77,7 +78,7 @@ The community listing is here: <https://community.obsidian.md/plugins/pdf-transl
 
 #### Manual installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.2).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.3).
 2. Copy them into `<Vault>/.obsidian/plugins/pdf-translator/`.
 3. Restart Obsidian (or reload the vault), then enable **PDF Scholar** in **Settings → Community plugins**.
 
@@ -326,7 +327,7 @@ PDF Scholar 直接工作在 Obsidian 的 PDF 文本层上：
 
 #### 手动安装
 
-1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.2)下载 `main.js`、`manifest.json`、`styles.css`；
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.3)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用。
 
