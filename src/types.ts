@@ -19,6 +19,14 @@ export interface PdfTranslatorSettings {
 	streaming: boolean;
 	/** 术语表：优先采用的译法。 */
 	glossary: GlossaryEntry[];
+	/** 是否启用右侧阅读助手。 */
+	assistantEnabled: boolean;
+	/** 打开 PDF 时是否在后台建立论文索引。 */
+	assistantAutoIndex: boolean;
+	/** 阅读助手单次请求的上下文上限（token）。 */
+	assistantContextTokens: number;
+	/** 自动记忆模式。 */
+	assistantAutoMemory: 'auto' | 'review' | 'off';
 }
 
 /** 术语表条目。 */
@@ -36,6 +44,10 @@ export const DEFAULT_SETTINGS: PdfTranslatorSettings = {
 	cacheEnabled: true,
 	streaming: true,
 	glossary: [],
+	assistantEnabled: true,
+	assistantAutoIndex: true,
+	assistantContextTokens: 96_000,
+	assistantAutoMemory: 'auto',
 };
 
 /** 设置页展示的引擎选项；新增引擎时在此追加。 */

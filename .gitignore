@@ -22,3 +22,6 @@ cache.json
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
 history.json
+
+# Local assistant memory/index (plugin data; dev junction writes here)
+/assistant/

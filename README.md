@@ -1,6 +1,6 @@
 # PDF Inline Translator
 
-**Read PDFs without leaving Obsidian.** Select a passage, translate it in place, stitch sentences broken by formulas, figures or columns, and save the result to your Markdown notes.
+**Read PDFs without leaving Obsidian.** Select a passage, translate it in place, stitch sentences broken by formulas, figures or columns, ask the AI reading assistant about the whole paper, and save the result to your Markdown notes.
 
 ![Release](https://img.shields.io/github/v/release/daiyonglin/Obsidian-PDF-translator)
 ![License](https://img.shields.io/github/license/daiyonglin/Obsidian-PDF-translator)
@@ -34,6 +34,7 @@ PDF Inline Translator works directly on Obsidian's PDF text layer:
 |---|---|
 | **Inline translation** | Select text in a PDF; a small `翻译` bubble appears. Click it to translate in place. |
 | **Selection stitching** | Sentences broken by formulas, figures, tables, columns or pages can be appended and re-translated as one passage. |
+| **AI reading assistant** | Index the whole paper and ask about methods, equations, experiments or selected passages; answers cite pages and can be inserted into notes. |
 | **Translation card** | Collapsible source, streamed translation, page number and engine; retranslate, undo the last append, copy, or save to a note. |
 | **Save to notes** | Insert a quote callout with the source, translation, engine/time and a page link such as `[[paper.pdf#page=3]]`. Undo with `Ctrl/Cmd+Z`. |
 | **Translation history** | Searchable sidebar: copy, insert into a note, delete. |
@@ -61,7 +62,7 @@ The community listing is here: <https://community.obsidian.md/plugins/pdf-transl
 
 #### Manual installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.2).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.0).
 2. Copy them into `<Vault>/.obsidian/plugins/pdf-translator/`.
 3. Restart Obsidian (or reload the vault), then enable **PDF Inline Translator** in **Settings → Community plugins**.
 
@@ -96,6 +97,20 @@ npm run build
 - Select text in the PDF view; the bubble appears next to the selection.
 - Click the bubble, or bind a hotkey to the command **翻译 PDF 选区** (Translate PDF selection) in **Settings → Hotkeys** (for example `Ctrl+Shift+Y`). No default hotkey is set.
 - The card shows the source, the streamed translation, the page number and the engine used.
+
+#### AI reading assistant
+
+The **阅读助手** sidebar indexes the current PDF once (pages, sections, abstract, method, experiments, conclusion) and keeps that paper memory locally. It can answer questions while you are still reading the abstract, because it has the paper's structure and summaries, not only the visible page.
+
+- Open the assistant from the ribbon (book icon) or run **打开阅读助手**.
+- Click the sparkles icon on a translation card to explain the selected passage in context.
+- Follow-up questions keep the same paper context; answers show page citations such as `[p.3]`.
+- Use **插入笔记** on an answer to save it to your note; use the brain icon to review automatically extracted memories.
+- Long conversations keep a compact digest of earlier questions, so early questions are not forgotten even when recent turns are trimmed.
+
+![AI reading assistant](docs/images/assistant.png)
+
+The assistant uses the same OpenAI-compatible endpoint/model configured for translation. Indexing and answers are sent only when you open the assistant or ask a question; memory files stay in the plugin data directory.
 
 #### Stitch broken selections
 
@@ -192,6 +207,9 @@ beam search	束搜索
 | API key | Stored in SecretStorage; leave empty to use Google fallback in Auto mode |
 | Target language | 简体中文 / 繁體中文 / English / 日本語 |
 | Glossary | Term pairs; search, paste/file import, export |
+| Reading assistant | Enable the right-sidebar assistant; index on opening a PDF |
+| Context limit | Maximum tokens per assistant request; larger budgets preserve more of the conversation |
+| Auto memory | Auto-extract and review / review first / off |
 | Streaming | Stream translated text when supported |
 | Translation cache | Skip duplicate requests; clear from settings |
 | Clear history | Remove all sidebar history entries |
@@ -205,6 +223,7 @@ On Obsidian 1.13.1+, settings are declared with the declarative settings API, so
 - No notes, PDFs or file names are uploaded.
 - No telemetry, analytics or ads.
 - The system clipboard is accessed only when you click **Copy translation** or **Export glossary**.
+- Reading-assistant requests contain the current question, selected text/page, paper summaries and retrieved passages; assistant memory and conversation summaries are stored locally in `.obsidian/plugins/pdf-translator/assistant/`.
 - Cache and history are stored locally in `.obsidian/plugins/pdf-translator/cache.json` and `history.json`.
 - The Google free endpoint is unofficial and may be unavailable or rate-limited; use an API key for serious reading.
 
@@ -252,7 +271,7 @@ MIT
 
 PDF Inline Translator 直接工作在 Obsidian 的 PDF 文本层上：
 
-**划选 → 翻译 → 拼接被截断的片段 → 记入笔记。**
+**划选 → 翻译 → 拼接被截断的片段 → 向 AI 助手追问整篇论文 → 记入笔记。**
 
 ### 功能
 
@@ -260,6 +279,7 @@ PDF Inline Translator 直接工作在 Obsidian 的 PDF 文本层上：
 |---|---|
 | **划词即译** | 在 PDF 中选中文字，出现「翻译」气泡，点击就地翻译。 |
 | **选区拼接** | 被公式、图表、表格、分栏或分页打断的句子，可以追加选区后合并重译。 |
+| **AI 阅读助手** | 自动索引整篇论文，可追问方法、公式、实验或选中段落；回答带页码，可插入笔记。 |
 | **译文卡片** | 原文折叠、流式译文、页码与引擎；支持重新翻译、撤销追加、复制、记入笔记。 |
 | **记入笔记** | 生成包含原文、译文、引擎/时间和 `[[论文.pdf#page=3]]` 页码链接的引用块，可用 `Ctrl/Cmd+Z` 撤销。 |
 | **译文历史** | 侧边栏搜索、复制、记入笔记、删除。 |
@@ -267,7 +287,7 @@ PDF Inline Translator 直接工作在 Obsidian 的 PDF 文本层上：
 | **多引擎** | DeepSeek 或任意 OpenAI 兼容接口；无 Key 时可用 Google 免费翻译兜底。 |
 | **流式输出与缓存** | 支持流式显示；相同请求命中本地缓存。 |
 | **不占用默认快捷键** | 避免与现有快捷键冲突；需要时自行绑定。 |
-| **隐私优先** | 无遥测、不上传笔记；只发送你主动翻译的文本。 |
+| **隐私优先** | 无遥测、不上传笔记；只发送你主动翻译或提问的相关内容。 |
 
 ### 环境要求
 
@@ -287,7 +307,7 @@ PDF Inline Translator 直接工作在 Obsidian 的 PDF 文本层上：
 
 #### 手动安装
 
-1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.1.2)下载 `main.js`、`manifest.json`、`styles.css`；
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.0)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用。
 
@@ -322,6 +342,20 @@ npm run build
 - 在 PDF 中选中文字，气泡出现在选区旁边；
 - 点击气泡翻译；也可以在 **设置 → 快捷键** 中为命令 **翻译 PDF 选区** 绑定快捷键（例如 `Ctrl+Shift+Y`），插件默认不占用快捷键；
 - 卡片显示原文、流式译文、页码和所用引擎。
+
+#### AI 阅读助手
+
+右侧「阅读助手」会为当前 PDF 建立一次整篇索引（页码、章节、摘要、方法、实验、结论），并把论文记忆保存在本地。因此你刚开始读 Abstract 时，它已经能回答 Method / Experiments 里的问题。
+
+- 点击左侧 ribbon 的书本图标，或运行命令 **打开阅读助手**；
+- 在译文卡片上点 ✨「AI 讲解」，让助手结合上下文解释选中的段落；
+- 多轮追问共享同一篇论文的上下文，回答带 `[p.3]` 页码引用；
+- 回答下方点「插入笔记」写入当前笔记；点标题栏的 brain 图标审阅自动提取的记忆；
+- 较长对话会保留早期问答的压缩摘要，避免多轮之后忘记最开始的问题。
+
+![AI 阅读助手](docs/images/assistant.png)
+
+助手复用翻译使用的 OpenAI 兼容接口和模型；只在打开助手或提问时发送请求，记忆文件保存在插件数据目录。
 
 #### 拼接被截断的选区
 
@@ -416,6 +450,9 @@ beam search	束搜索
 | API 密钥 | 保存在 SecretStorage；自动模式下留空则使用 Google |
 | 目标语言 | 简体中文 / 繁體中文 / English / 日本語 |
 | 术语表 | 术语对；搜索、粘贴导入、文件导入、导出 |
+| 阅读助手 | 是否启用右侧助手；打开 PDF 时建立索引 |
+| 上下文上限 | 单次助手请求的最大 token；越大越不容易忘记较早问答 |
+| 自动记忆 | 自动提取并审阅 / 先审阅 / 关闭 |
 | 流式输出 | 支持时逐字显示译文 |
 | 翻译缓存 | 相同请求只请求一次；可在设置中清空 |
 | 译文历史 | 可清空 |
@@ -429,6 +466,7 @@ Obsidian 1.13.1+ 使用声明式设置 API，设置项也会出现在 Obsidian �
 - 不上传笔记、PDF 或文件名；
 - 无遥测、无统计、无广告；
 - 只有点击「复制译文」或「导出术语表」时才会访问系统剪贴板；
+- 阅读助手请求包含当前问题、选中文本/页码、论文摘要与检索片段；助手记忆与会话摘要保存在本地 `.obsidian/plugins/pdf-translator/assistant/`；
 - 缓存和历史保存在本地 `.obsidian/plugins/pdf-translator/cache.json` 与 `history.json`；
 - Google 免费接口为非官方接口，可能不可用或限流；正式使用建议配置 API Key。
 

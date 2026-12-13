@@ -1,6 +1,10 @@
 import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 
+import { getActivePdfView } from './assistant/pdf-source';
+import { AssistantService } from './assistant/service';
+import { ASSISTANT_VIEW_TYPE, AssistantView } from './assistant/view';
 import { HISTORY_VIEW_TYPE, TranslationHistoryView } from './history/view';
+import { buildAssistantBlock } from './notes/assistant';
 import { HistoryStore } from './history/store';
 import type { HistoryEntry } from './history/store';
 import { appendBlockToNote, buildTranslationBlock, insertBlockAtCursor } from './notes/insert';
@@ -32,6 +36,7 @@ interface AppendState {
 export default class PdfTranslatorPlugin extends Plugin {
 	settings: PdfTranslatorSettings = { ...DEFAULT_SETTINGS };
 	history!: HistoryStore;
+	assistant!: AssistantService;
 
 	private bubble: TranslateBubble | null = null;
 	private card: TranslationCard | null = null;
@@ -48,11 +53,16 @@ export default class PdfTranslatorPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		await this.initStores();
+		this.assistant = new AssistantService(this.app, this.manifest.id, () => this.settings);
 		this.addSettingTab(new PdfTranslatorSettingTab(this.app, this));
 
 		this.registerView(
 			HISTORY_VIEW_TYPE,
 			(leaf) => new TranslationHistoryView(leaf, this),
+		);
+		this.registerView(
+			ASSISTANT_VIEW_TYPE,
+			(leaf) => new AssistantView(leaf, this),
 		);
 
 		// 旧版本的「双语对照」视图已移除，清理升级后遗留的空白标签页。
@@ -86,8 +96,20 @@ export default class PdfTranslatorPlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: 'open-assistant',
+			name: '打开阅读助手',
+			callback: () => {
+				void this.activateAssistantView();
+			},
+		});
+
 		this.addRibbonIcon('languages', '译文历史', () => {
 			void this.activateHistoryView();
+		});
+
+		this.addRibbonIcon('book-open', '阅读助手', () => {
+			void this.activateAssistantView();
 		});
 
 		this.registerDomEvent(activeDocument, 'pointerup', this.handlePointerUp, true);
@@ -101,6 +123,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 	}
 
 	onunload(): void {
+		this.assistant?.cancel();
 		this.cancelActiveTranslation();
 		this.clearPending();
 		if (this.saveTimer !== null) {
@@ -238,6 +261,10 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.scannedNoticeShown = false;
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		if (view) this.lastMarkdownView = view;
+		if (this.settings.assistantEnabled && this.settings.assistantAutoIndex) {
+			const pdfView = getActivePdfView(this.app);
+			if (pdfView) void this.assistant.ensureForView(pdfView);
+		}
 	};
 
 	private readonly handlePointerUp = (event: MouseEvent): void => {
@@ -325,6 +352,14 @@ export default class PdfTranslatorPlugin extends Plugin {
 				onRetranslate: () => {
 					void this.retranslateCard();
 				},
+				...(this.settings.assistantEnabled
+					? {
+							onExplain: () => {
+								const current = this.card;
+								if (current) void this.openAssistantForCard(current);
+							},
+						}
+					: {}),
 				onUndoAppend: () => this.undoAppend(),
 				onInsert: (translation) => {
 					const current = this.card;
@@ -563,6 +598,64 @@ export default class PdfTranslatorPlugin extends Plugin {
 		const leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf('tab');
 		await leaf.setViewState({ type: HISTORY_VIEW_TYPE, active: true });
 		await this.app.workspace.revealLeaf(leaf);
+	}
+
+	async activateAssistantView(): Promise<AssistantView | null> {
+		const existing = this.app.workspace.getLeavesOfType(ASSISTANT_VIEW_TYPE)[0];
+		if (existing) {
+			await this.app.workspace.revealLeaf(existing);
+			return existing.view instanceof AssistantView ? existing.view : null;
+		}
+		const leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf('tab');
+		await leaf.setViewState({ type: ASSISTANT_VIEW_TYPE, active: true });
+		await this.app.workspace.revealLeaf(leaf);
+		return leaf.view instanceof AssistantView ? leaf.view : null;
+	}
+
+	private async openAssistantForCard(card: TranslationCard): Promise<void> {
+		const view = await this.activateAssistantView();
+		if (!view) return;
+		await view.explainSelection(card.getOriginalText(), card.getPage(), true);
+	}
+
+	insertAssistantAnswer(question: string, answer: string, pages: number[]): void {
+		const active = this.app.workspace.getActiveViewOfType(MarkdownView);
+		const target = active ?? this.lastMarkdownView;
+		if (!target?.file) {
+			new Notice('请先打开一篇 Markdown 笔记，再试「插入笔记」。');
+			return;
+		}
+		const block = buildAssistantBlock(question, answer, pages, this.assistant.snapshot().file);
+		try {
+			if (active === target) {
+				insertBlockAtCursor(target, block);
+			} else {
+				appendBlockToNote(target, block);
+			}
+			new Notice('已插入笔记');
+		} catch (error) {
+			logError('insert assistant answer failed', error);
+			new Notice('插入失败，请重试。');
+		}
+	}
+
+	openPdfPage(page: number): void {
+		const targetFile = this.assistant.snapshot().file;
+		const leaf = targetFile
+			? this.app.workspace
+					.getLeavesOfType('pdf')
+					.find((item) => (item.view as unknown as { file?: TFile }).file?.path === targetFile.path)
+			: this.app.workspace.getLeavesOfType('pdf')[0];
+		const view = leaf?.view as unknown as {
+			viewer?: { child?: { pdfViewer?: { currentPageNumber?: number } } };
+		};
+		const pdfViewer = view?.viewer?.child?.pdfViewer;
+		if (!pdfViewer) return;
+		try {
+			pdfViewer.currentPageNumber = page;
+		} catch (error) {
+			logError('open pdf page failed', error);
+		}
 	}
 
 	/** 根据 PDF 页面元素反查所属文件（侧边栏聚焦时也可靠）。 */

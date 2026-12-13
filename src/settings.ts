@@ -147,6 +147,57 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				},
 			},
 			{
+				name: '阅读助手',
+				desc: '在右侧边栏中针对当前论文提问；所有请求使用上面的 OpenAI 兼容配置。',
+				control: {
+					type: 'toggle',
+					key: 'assistantEnabled',
+					defaultValue: true,
+				},
+			},
+			{
+				name: '打开 PDF 时建立索引',
+				desc: '后台提取整篇论文并生成摘要；关闭后仍可在打开助手时手动索引。',
+				control: {
+					type: 'toggle',
+					key: 'assistantAutoIndex',
+					defaultValue: true,
+				},
+			},
+			{
+				name: '上下文上限',
+				desc: '单次问答可使用的最大上下文；越大越不容易忘记较早的问答，但请求成本更高。',
+				render: (setting) => {
+					const values = ['32000', '64000', '96000', '128000'];
+					setting.addDropdown((dropdown) => {
+						for (const value of values) {
+							dropdown.addOption(value, `${Number(value) / 1000}k tokens`);
+						}
+						dropdown
+							.setValue(String(this.plugin.settings.assistantContextTokens))
+							.onChange(async (value) => {
+								this.plugin.settings.assistantContextTokens = Number(value);
+								await this.plugin.saveSettings();
+								this.update();
+							});
+					});
+				},
+			},
+			{
+				name: '自动记忆',
+				desc: '自动提取：有页码/引文的记忆直接保存；先审阅：全部进入待审列表；关闭：不写入记忆。',
+				control: {
+					type: 'dropdown',
+					key: 'assistantAutoMemory',
+					defaultValue: 'auto',
+					options: {
+						auto: '自动提取',
+						review: '先审阅',
+						off: '关闭',
+					},
+				},
+			},
+			{
 				name: '说明',
 				desc: '本插件只在点击「翻译」或使用快捷键时发送选中文本，不会上传笔记或 PDF 文件。',
 			},

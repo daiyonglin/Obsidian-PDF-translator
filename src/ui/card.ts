@@ -14,6 +14,8 @@ export interface TranslationCardContext {
 	onAppend?: () => void;
 	/** 重新翻译当前原文。 */
 	onRetranslate?: () => void;
+	/** 让右侧阅读助手讲解当前原文。 */
+	onExplain?: () => void;
 	/** 撤销上一次追加。 */
 	onUndoAppend?: () => void;
 	/** 关闭卡片。 */
@@ -370,6 +372,10 @@ function buildHeader(context: TranslationCardContext): {
 	const spacer = createSpan();
 	spacer.className = 'pst-spacer';
 
+	const explainButton = context.onExplain
+		? createHeaderButton('sparkles', 'AI 讲解', context.onExplain)
+		: null;
+
 	const undoButton = context.onUndoAppend
 		? createHeaderButton('undo-2', '撤销上一次追加', context.onUndoAppend)
 		: null;
@@ -382,6 +388,7 @@ function buildHeader(context: TranslationCardContext): {
 	const close = createHeaderButton('x', '关闭译文卡片', () => context.onClose?.());
 
 	head.append(glyph, title, meta, spacer);
+	if (explainButton) head.appendChild(explainButton);
 	if (undoButton) head.appendChild(undoButton);
 	if (retranslateButton) head.appendChild(retranslateButton);
 	head.appendChild(close);

@@ -385,3 +385,280 @@
 	outline: 2px solid var(--interactive-accent);
 	outline-offset: 2px;
 }
+/* ---------- 阅读助手 ---------- */
+.pst-assistant {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	padding: 0;
+}
+
+.pst-assistant-head {
+	padding: 12px 14px 8px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pst-assistant-title-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.pst-assistant-icon {
+	display: inline-flex;
+	color: var(--interactive-accent);
+}
+
+.pst-assistant-title {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--text-normal);
+}
+
+.pst-assistant-actions {
+	margin-left: auto;
+	display: flex;
+	gap: 2px;
+}
+
+.pst-assistant-status {
+	margin-top: 6px;
+	font-size: 11px;
+	color: var(--text-muted);
+	line-height: 1.5;
+}
+
+.pst-assistant-status.is-error {
+	color: var(--text-error);
+}
+
+.pst-assistant-context {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 8px 14px 0;
+}
+
+.pst-context-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 7px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 999px;
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: 10px;
+	cursor: pointer;
+}
+
+.pst-context-chip.is-static {
+	cursor: default;
+}
+
+.pst-context-chip.is-off {
+	opacity: 0.45;
+	text-decoration: line-through;
+}
+
+.pst-context-remove {
+	border: none;
+	background: transparent;
+	color: var(--text-faint);
+	font-size: 11px;
+	padding: 0;
+	cursor: pointer;
+}
+
+.pst-assistant-divider {
+	height: 8px;
+}
+
+.pst-assistant-messages {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 10px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.pst-assistant-empty {
+	padding: 8px 2px;
+	color: var(--text-muted);
+	font-size: 12px;
+	line-height: 1.6;
+}
+
+.pst-assistant-muted {
+	color: var(--text-faint);
+	font-size: 11px;
+}
+
+.pst-assistant-suggestion {
+	display: block;
+	width: 100%;
+	margin: 5px 0;
+	padding: 7px 9px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 7px;
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	text-align: left;
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.pst-assistant-suggestion:hover {
+	border-color: var(--interactive-accent);
+}
+
+.pst-assistant-message {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 9px;
+	padding: 9px 10px;
+	background: var(--background-secondary);
+}
+
+.pst-assistant-message.is-user {
+	background: var(--background-primary-alt);
+	border-color: var(--background-modifier-border);
+}
+
+.pst-assistant-message-meta {
+	font-size: 9.5px;
+	color: var(--text-faint);
+	margin-bottom: 5px;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.pst-assistant-message-body {
+	font-size: 12.5px;
+	line-height: 1.65;
+	color: var(--text-normal);
+	overflow-wrap: anywhere;
+}
+
+.pst-assistant-message-body p {
+	margin: 0.35em 0;
+}
+
+.pst-assistant-message-body ul,
+.pst-assistant-message-body ol {
+	margin: 0.35em 0;
+	padding-left: 1.4em;
+}
+
+.pst-assistant-message-body code {
+	font-size: 11px;
+}
+
+.pst-assistant-pages {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	margin-top: 7px;
+	font-size: 10px;
+	color: var(--text-faint);
+}
+
+.pst-page-chip {
+	border: 1px solid var(--background-modifier-border);
+	background: var(--background-primary);
+	color: var(--text-muted);
+	border-radius: 999px;
+	padding: 1px 6px;
+	font-size: 9.5px;
+	cursor: pointer;
+}
+
+.pst-assistant-message-actions {
+	display: flex;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+.pst-assistant-message-actions .pst-btn {
+	font-size: 10px;
+	padding: 3px 8px;
+}
+
+.pst-assistant-composer {
+	border-top: 1px solid var(--background-modifier-border);
+	padding: 10px 12px;
+	background: var(--background-primary);
+}
+
+.pst-assistant-input {
+	width: 100%;
+	min-height: 62px;
+	max-height: 160px;
+	resize: vertical;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 7px;
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	padding: 7px 8px;
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.pst-assistant-composer-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 7px;
+}
+
+.pst-assistant-hint {
+	font-size: 9.5px;
+	color: var(--text-faint);
+	margin-right: auto;
+}
+
+.pst-assistant-actions .has-candidates {
+	color: var(--interactive-accent);
+}
+
+.pst-memory-row {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.pst-memory-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.pst-memory-text {
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--text-normal);
+}
+
+.pst-memory-meta {
+	margin-top: 3px;
+	font-size: 10px;
+	color: var(--text-faint);
+}
+
+.pst-memory-actions {
+	display: flex;
+	gap: 5px;
+}
+
+@keyframes pst-blink {
+	50% { opacity: 0; }
+}
+.pst-assistant-message-body.pst-streaming::after {
+	content: "▌";
+	color: var(--interactive-accent);
+	animation: pst-blink 0.9s steps(1) infinite;
+}
