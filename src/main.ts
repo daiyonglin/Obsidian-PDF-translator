@@ -82,7 +82,12 @@ export default class PdfTranslatorPlugin extends Plugin {
 			for (const leaf of leaves.slice(1)) leaf.detach();
 		};
 		cleanupHistoryLeaves();
-		this.app.workspace.onLayoutReady(cleanupHistoryLeaves);
+		this.app.workspace.onLayoutReady(() => {
+			// 工作区恢复布局可能晚于插件 onload；多次延迟清理旧版遗留的重复标签页。
+			for (const delay of [400, 1200, 3000]) {
+				window.setTimeout(cleanupHistoryLeaves, delay);
+			}
+		});
 
 
 		this.addCommand({
