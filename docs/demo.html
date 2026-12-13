@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PDF Inline Translator · Demo</title>
+<style>
+	:root {
+		--bg: #1b1b1f;
+		--panel: #232329;
+		--panel-2: #2a2a31;
+		--paper: #f7f5f0;
+		--ink: #1f2328;
+		--muted: #8b8b96;
+		--text: #d6d6de;
+		--accent: #8a7cf5;
+		--accent-soft: rgba(138, 124, 245, 0.28);
+		--border: rgba(255, 255, 255, 0.09);
+		--shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+		font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+	}
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: #0e0e11; overflow: hidden; }
+	body { display: grid; place-items: center; }
+	#stage {
+		position: relative;
+		width: 1280px;
+		height: 720px;
+		overflow: hidden;
+		background: radial-gradient(120% 120% at 50% 0%, #26262e 0%, #141416 62%, #0d0d0f 100%);
+		box-shadow: 0 30px 120px rgba(0, 0, 0, 0.8);
+		transform-origin: center center;
+	}
+	#stage.capture { box-shadow: none; }
+	.app {
+		position: absolute; inset: 0;
+		display: grid;
+		grid-template-columns: 42px 188px 1fr 300px;
+		grid-template-rows: 32px 1fr;
+		background: var(--bg);
+		color: var(--text);
+	}
+	.titlebar {
+		grid-column: 1 / -1; grid-row: 1;
+		display: flex; align-items: center; gap: 12px;
+		padding: 0 14px;
+		background: #151518;
+		border-bottom: 1px solid var(--border);
+		font-size: 11px; color: var(--muted);
+	}
+	.dots { display: flex; gap: 6px; }
+	.dot { width: 9px; height: 9px; border-radius: 50%; background: #3a3a40; }
+	.dot:nth-child(1) { background: #ff5f57; }
+	.dot:nth-child(2) { background: #febc2e; }
+	.dot:nth-child(3) { background: #28c840; }
+	.titlebar .vault { margin-left: 6px; color: #bdbdc7; }
+	.titlebar .spacer { flex: 1; }
+	.titlebar .pill { padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; }
+	.ribbon {
+		grid-column: 1; grid-row: 2;
+		background: #17171a;
+		border-right: 1px solid var(--border);
+		display: flex; flex-direction: column; align-items: center; gap: 16px;
+		padding-top: 14px;
+	}
+	.ribbon .ico {
+		width: 22px; height: 22px; color: #7c7c88;
+		display: grid; place-items: center; font-size: 15px;
+	}
+	.ribbon .ico.active { color: #c9c2ff; }
+	.sidebar {
+		grid-column: 2; grid-row: 2;
+		background: #1d1d21;
+		border-right: 1px solid var(--border);
+		padding: 14px 12px;
+		font-size: 11px;
+	}
+	.sidebar h4 { margin: 0 0 10px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #777782; font-weight: 600; }
+	.file { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; color: #bcbcc8; }
+	.file.active { background: #2b2b33; color: #eeeef4; }
+	.file .tag { margin-left: auto; color: #6f6f7c; font-size: 9px; }
+	.file.pdf::before { content: "PDF"; font-size: 8px; color: #ff8b7a; border: 1px solid rgba(255,139,122,.4); border-radius: 3px; padding: 1px 3px; }
+	.file.png::before { content: "PNG"; font-size: 8px; color: #7fd5a7; border: 1px solid rgba(127,213,167,.4); border-radius: 3px; padding: 1px 3px; }
+	.main {
+		grid-column: 3; grid-row: 2;
+		position: relative;
+		display: flex; flex-direction: column;
+		background: #19191d;
+		min-width: 0;
+	}
+	.tabbar {
+		height: 34px; display: flex; align-items: flex-end; gap: 4px;
+		padding: 0 10px;
+		background: #151518;
+		border-bottom: 1px solid var(--border);
+	}
+	.tab {
+		height: 27px; display: flex; align-items: center; gap: 7px;
+		padding: 0 12px; border-radius: 6px 6px 0 0;
+		background: #232329; color: #d0d0da; font-size: 10.5px;
+	}
+	.tab .x { color: #777782; }
+	.toolbar {
+		height: 38px; display: flex; align-items: center; gap: 12px;
+		padding: 0 14px;
+		border-bottom: 1px solid var(--border);
+		color: #8f8f9b; font-size: 10px;
+	}
+	.toolbar .pagebox { margin-left: auto; display: flex; align-items: center; gap: 8px; color: #c7c7d2; }
+	.toolbar .pagebox span { padding: 3px 10px; border: 1px solid var(--border); border-radius: 5px; }
+	.pdfarea { position: relative; flex: 1; overflow: hidden; display: grid; place-items: start center; padding-top: 26px; }
+	.paper {
+		position: relative;
+		width: 690px;
+		height: 560px;
+		background: var(--paper);
+		color: var(--ink);
+		box-shadow: 0 14px 44px rgba(0,0,0,.5);
+		padding: 30px 36px 26px;
+		overflow: hidden;
+	}
+	.paper h1 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.02em; text-align: center; font-family: Georgia, "Times New Roman", serif; }
+	.paper .authors { text-align: center; font-size: 8px; color: #666; margin-bottom: 18px; font-family: Georgia, serif; }
+	.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; font-family: Georgia, "Times New Roman", serif; font-size: 9.4px; line-height: 1.55; text-align: justify; }
+	.columns p { margin: 0 0 9px; }
+	.columns .lead { font-weight: 700; font-size: 8.6px; letter-spacing: .04em; }
+	.phrase { border-radius: 2px; transition: background-color .28s ease, box-shadow .28s ease; }
+	.phrase.selected { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+	.paper .captionline { margin-top: 16px; font-size: 7.6px; color: #777; text-align: center; font-family: Georgia, serif; }
+	.rightbar {
+		grid-column: 4; grid-row: 2;
+		background: #1b1b1f;
+		border-left: 1px solid var(--border);
+		padding: 12px 12px;
+		position: relative;
+		overflow: hidden;
+	}
+	.pane { position: absolute; inset: 12px; transition: opacity .45s ease, transform .45s ease; }
+	.pane.hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
+	.pane h3 { margin: 0 0 4px; font-size: 12px; color: #e4e4ec; display: flex; align-items: center; gap: 8px; }
+	.pane .count { margin-left: auto; font-size: 9px; color: #777782; background: #2b2b33; padding: 2px 6px; border-radius: 999px; }
+	.searchbox { height: 26px; border: 1px solid var(--border); border-radius: 6px; background: #232329; color: #777782; font-size: 10px; display: flex; align-items: center; padding: 0 9px; margin: 8px 0 10px; }
+	.histitem { border: 1px solid var(--border); background: #232329; border-radius: 7px; padding: 8px 9px; margin-bottom: 8px; }
+	.histitem .meta { font-size: 8.5px; color: #777782; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.histitem .src { font-size: 9px; color: #a9a9b5; line-height: 1.45; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.histitem .dst { font-size: 10px; color: #dedee8; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.notepane { opacity: 0; transform: translateY(8px); }
+	.notepane.show { opacity: 1; transform: none; }
+	.notepane .filetitle { font-size: 10px; color: #8f8f9b; margin-bottom: 9px; display: flex; align-items: center; gap: 6px; }
+	.notepane .filetitle::before { content: "MD"; font-size: 7px; color: #7fb2ff; border: 1px solid rgba(127,178,255,.4); border-radius: 3px; padding: 1px 3px; }
+	.notepane h2 { font-size: 13px; color: #e8e8f0; margin: 0 0 10px; }
+	.callout {
+		border: 1px solid rgba(255,255,255,.1);
+		border-left: 3px solid var(--accent);
+		background: #202027;
+		border-radius: 0 7px 7px 0;
+		padding: 10px 11px;
+		font-size: 9.6px;
+		line-height: 1.55;
+		color: #c8c8d4;
+		opacity: 0;
+		transform: translateY(10px);
+		transition: opacity .5s ease, transform .5s ease;
+		max-height: 420px;
+		overflow: hidden;
+	}
+	.callout.show { opacity: 1; transform: none; }
+	.callout .head { color: #9d94ff; font-size: 9px; margin-bottom: 5px; }
+	.callout .zh { color: #ececf4; margin-top: 6px; }
+	.callout .by { color: #777782; font-size: 8.5px; margin-top: 7px; }
+	.bubble {
+		position: absolute; left: 0; top: 0;
+		display: flex; align-items: center; gap: 6px;
+		padding: 6px 10px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: #26262e;
+		color: #ececf4;
+		font-size: 11px;
+		box-shadow: 0 10px 30px rgba(0,0,0,.45);
+		opacity: 0; transform: translateY(4px) scale(.96);
+		transition: opacity .22s ease, transform .22s ease;
+		pointer-events: none;
+		z-index: 40;
+	}
+	.bubble.show { opacity: 1; transform: none; }
+	.bubble .glyph { width: 17px; height: 17px; border-radius: 5px; background: #33333d; color: #aaa0ff; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+	.card {
+		position: absolute; left: 560px; top: 196px;
+		width: 372px;
+		background: #232329;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		box-shadow: var(--shadow);
+		z-index: 45;
+		opacity: 0; transform: translateY(10px) scale(.97);
+		transition: opacity .28s ease, transform .28s cubic-bezier(.2,.8,.2,1);
+		overflow: hidden;
+	}
+	.card.show { opacity: 1; transform: none; }
+	.card .head { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--border); font-size: 11px; color: #9a9aa6; }
+	.card .head .glyph { width: 18px; height: 18px; border-radius: 5px; background: #33333d; color: #aaa0ff; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+	.card .head .title { color: #e8e8f0; font-weight: 600; }
+	.card .head .meta { color: #777782; font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+	.card .head .icons { display: flex; gap: 4px; }
+	.card .head .icons .ic { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; color: #8f8f9b; font-size: 12px; }
+	.card .body { padding: 10px 11px 8px; }
+	.card .source { font-size: 10px; line-height: 1.5; color: #9a9aa6; margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.card .source.merged { -webkit-line-clamp: 4; color: #b7b7c2; }
+	.card .translation { font-size: 13px; line-height: 1.65; color: #f0f0f6; min-height: 52px; }
+	.card .translation .cursor { display: inline-block; width: 2px; height: 13px; background: var(--accent); vertical-align: -2px; margin-left: 1px; animation: blink .8s steps(1) infinite; }
+	@keyframes blink { 50% { opacity: 0; } }
+	.card .foot { display: flex; align-items: center; gap: 7px; padding: 8px 11px; border-top: 1px solid var(--border); font-size: 10px; }
+	.card .btn { padding: 4px 9px; border: 1px solid var(--border); border-radius: 5px; background: #2b2b33; color: #d5d5df; font-size: 10px; transition: background .2s ease, border-color .2s ease, color .2s ease; }
+	.card .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.card .btn.armed { background: var(--accent); border-color: var(--accent); color: #fff; }
+	.card .foot .esc { margin-left: auto; color: #6f6f7c; font-size: 9px; }
+	.cursor {
+		position: absolute; left: 0; top: 0;
+		width: 22px; height: 22px;
+		transform: translate(650px, 470px);
+		transition: transform .7s cubic-bezier(.25,.8,.25,1);
+		z-index: 80;
+		filter: drop-shadow(0 2px 3px rgba(0,0,0,.5));
+		pointer-events: none;
+	}
+	.cursor svg { display: block; width: 100%; height: 100%; }
+	.cursor.click::after {
+		content: ""; position: absolute; left: 2px; top: 2px;
+		width: 18px; height: 18px; border-radius: 50%;
+		border: 2px solid var(--accent);
+		animation: ripple .45s ease-out forwards;
+	}
+	@keyframes ripple { from { transform: scale(.3); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+	.caption {
+		position: absolute; left: 50%; bottom: 24px;
+		transform: translateX(-50%);
+		display: flex; align-items: center; gap: 10px;
+		padding: 7px 14px;
+		background: rgba(20,20,24,.86);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		backdrop-filter: blur(8px);
+		color: #e7e7ef;
+		font-size: 11px;
+		opacity: 0;
+		transition: opacity .35s ease, transform .35s ease;
+		z-index: 70;
+		white-space: nowrap;
+	}
+	.caption.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+	.caption .step { color: #a89dff; font-size: 9px; letter-spacing: .1em; }
+	.caption .zh { color: #8f8f9b; font-size: 10px; }
+	.caption .zh::before { content: "·"; margin: 0 7px 0 0; color: #55555f; }
+	.progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,.05); z-index: 75; }
+	.progress > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6a5cff, #b18cff); }
+	.intro, .outro {
+		position: absolute; inset: 0;
+		display: flex; flex-direction: column; align-items: center; justify-content: center;
+		gap: 14px;
+		background: radial-gradient(90% 90% at 50% 40%, #25252e 0%, #101013 72%);
+		color: #f4f3fb;
+		opacity: 0; pointer-events: none;
+		transition: opacity .55s ease;
+		z-index: 90;
+	}
+	.intro.show, .outro.show { opacity: 1; }
+	.intro .logo, .outro .logo { width: 54px; height: 54px; border-radius: 14px; background: linear-gradient(145deg, #8f7cff, #6b56e8); display: grid; place-items: center; font-size: 26px; box-shadow: 0 14px 40px rgba(107,86,232,.45); }
+	.intro h1, .outro h1 { margin: 4px 0 0; font-size: 32px; letter-spacing: -.02em; }
+	.intro p, .outro p { margin: 0; color: #a9a7b8; font-size: 14px; }
+	.intro .flow { margin-top: 10px; display: flex; gap: 8px; color: #c9c5e6; font-size: 11px; }
+	.intro .flow span { padding: 4px 9px; border: 1px solid rgba(255,255,255,.12); border-radius: 999px; background: rgba(255,255,255,.03); }
+	.outro .url { margin-top: 10px; font-size: 11px; color: #8d86b8; letter-spacing: .02em; }
+	.outro .sub { font-size: 11px; color: #7f7d90; }
+	.replay {
+		position: absolute; right: 14px; bottom: 12px;
+		width: 30px; height: 30px; border-radius: 50%;
+		border: 1px solid var(--border); background: rgba(35,35,41,.8); color: #cfcfda;
+		display: grid; place-items: center; font-size: 14px; cursor: pointer; z-index: 100;
+	}
+	.capture .replay { display: none; }
+	.capture .caption { bottom: 16px; }
+	.no-anim *, .no-anim *::before, .no-anim *::after { transition: none !important; animation: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+	<div class="app">
+		<div class="titlebar">
+			<div class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div>
+			<span class="vault">dev-vault</span>
+			<span class="spacer"></span>
+			<span class="pill">PDF Inline Translator</span>
+			<span>—</span><span>□</span><span>×</span>
+		</div>
+
+		<div class="ribbon">
+			<div class="ico">▤</div>
+			<div class="ico active">◇</div>
+			<div class="ico">⌕</div>
+			<div class="ico">◈</div>
+			<div class="ico">▦</div>
+			<div class="ico">✧</div>
+		</div>
+
+		<div class="sidebar">
+			<h4>Files</h4>
+			<div class="file pdf active">Attention Is All You Need<span class="tag">PDF</span></div>
+			<div class="file pdf">Two Column Demo<span class="tag">PDF</span></div>
+			<div class="file png">figure.png</div>
+			<div class="file">阅读笔记.md</div>
+			<div class="file">术语表.md</div>
+		</div>
+
+		<main class="main">
+			<div class="tabbar">
+				<div class="tab">▤ attention.pdf <span class="x">×</span></div>
+				<div class="tab">阅读笔记.md</div>
+			</div>
+			<div class="toolbar">
+				<span>⌄</span><span>⌕</span><span>−</span><span>+</span>
+				<span class="pagebox"><span>1 / 15</span><span>100%</span></span>
+			</div>
+			<div class="pdfarea">
+				<div class="paper">
+					<h1>Attention Is All You Need</h1>
+					<div class="authors">Ashish Vaswani · Noam Shazeer · Niki Parmar · Jakob Uszkoreit · Llion Jones · Aidan N. Gomez · Łukasz Kaiser · Illia Polosukhin</div>
+					<div class="columns">
+						<div>
+							<p class="lead">1 INTRODUCTION</p>
+							<p>Recurrent neural networks, long short-term memory and gated recurrent neural networks in particular, have been firmly established as state of the art approaches in sequence modeling and transduction problems.</p>
+							<p><span class="phrase" id="phrase1">The encoder maps an input sequence of symbol representations to a sequence of continuous representations.</span> The decoder then generates an output sequence one element at a time, attending to the encoder output.</p>
+							<p>Numerous efforts have since continued to push the boundaries of recurrent language models and encoder-decoder architectures.</p>
+							<p class="lead">2 BACKGROUND</p>
+							<p>The goal of reducing sequential computation also forms the foundation of the Extended Neural GPU, ByteNet and ConvS2S.</p>
+						</div>
+						<div>
+							<p class="lead">3 MODEL ARCHITECTURE</p>
+							<p>Most competitive neural sequence transduction models have an encoder-decoder structure. <span class="phrase" id="phrase2">The decoder generates an output sequence one element at a time, attending to the encoder output.</span></p>
+							<p>The Transformer follows this overall architecture using stacked self-attention and point-wise, fully connected layers for both the encoder and decoder.</p>
+							<p>We call our particular attention “Scaled Dot-Product Attention”. The input consists of queries and keys of dimension dk, and values of dimension dv.</p>
+							<p class="lead">4 WHY SELF-ATTENTION</p>
+							<p>In this section we compare various aspects of self-attention layers to the recurrent and convolutional layers.</p>
+						</div>
+					</div>
+					<div class="captionline">Figure 1: The Transformer — model architecture. (Demo content for illustration only.)</div>
+				</div>
+			</div>
+		</main>
+
+		<aside class="rightbar">
+			<div class="pane historypane" id="historyPane">
+				<h3>译文历史 <span class="count">11</span></h3>
+				<div class="searchbox">搜索原文、译文或文件名…</div>
+				<div class="histitem">
+					<div class="meta">attention.pdf · p.1 · Google 免费翻译</div>
+					<div class="src">The encoder maps an input sequence of symbol representations…</div>
+					<div class="dst">编码器将输入符号序列映射为连续表示……</div>
+				</div>
+				<div class="histitem">
+					<div class="meta">two-column.pdf · p.1 · DeepSeek</div>
+					<div class="src">It talks about the first part of the method, including the encoder stack…</div>
+					<div class="dst">它讨论了该方法的第一部分，包括编码器堆栈……</div>
+				</div>
+			</div>
+			<div class="pane notepane" id="notePane">
+				<div class="filetitle">阅读笔记.md</div>
+				<h2>Attention 精读</h2>
+				<div class="callout" id="callout">
+					<div class="head">阅读笔记.md · p.1</div>
+					<div class="en" id="noteSrc">The encoder maps an input sequence of symbol representations to a sequence of continuous representations.</div>
+					<div class="zh" id="noteDst">编码器把输入的符号表示序列映射为连续表示序列。</div>
+					<div class="by" id="noteBy">DeepSeek · 2026-12-13 10:30</div>
+				</div>
+			</div>
+		</aside>
+	</div>
+
+	<div class="bubble" id="bubble"><span class="glyph">译</span><span>翻译</span></div>
+
+	<div class="card" id="card">
+		<div class="head">
+			<div class="glyph">译</div>
+			<div class="title">译文</div>
+			<div class="meta" id="cardMeta">p.1 · 108 字符 · DeepSeek</div>
+			<div class="icons"><span class="ic" id="undoIcon">↶</span><span class="ic">↻</span><span class="ic">×</span></div>
+		</div>
+		<div class="body">
+			<div class="source" id="cardSource">The encoder maps an input sequence of symbol representations to a sequence of continuous representations.</div>
+			<div class="translation" id="cardTranslation"></div>
+		</div>
+		<div class="foot">
+			<button class="btn primary" id="insertBtn">记入笔记</button>
+			<button class="btn" id="appendBtn">追加选区</button>
+			<button class="btn">复制译文</button>
+			<span class="esc">Esc 关闭</span>
+		</div>
+	</div>
+
+	<div class="cursor" id="cursor">
+		<svg viewBox="0 0 24 24" fill="none"><path d="M4 2.5 20.2 12l-7.3 1.6-3.3 6.7L4 2.5Z" fill="#f4f4fa" stroke="#111" stroke-width="1.2"/></svg>
+	</div>
+
+	<div class="caption" id="caption">
+		<span class="step" id="capStep">01 / 05</span>
+		<span class="en" id="capEn">Select a passage in the PDF</span>
+		<span class="zh" id="capZh">在 PDF 中划选一段文字</span>
+	</div>
+	<div class="progress"><i id="progressBar"></i></div>
+
+	<div class="intro" id="intro">
+		<div class="logo">译</div>
+		<h1>PDF Inline Translator</h1>
+		<p>Read. Translate. Stitch. Save. — 在 Obsidian 里完成 PDF 精读</p>
+		<div class="flow"><span>Select</span><span>Translate</span><span>Append</span><span>Save</span></div>
+	</div>
+
+	<div class="outro" id="outro">
+		<div class="logo">译</div>
+		<h1>Read papers without leaving Obsidian</h1>
+		<p class="sub">Inline PDF translation · selection stitching · notes · history · glossary</p>
+		<div class="url">community.obsidian.md/plugins/pdf-translator</div>
+	</div>
+
+	<button class="replay" id="replay" title="Replay">↻</button>
+</div>
+
+<script>
+(() => {
+	const $ = (id) => document.getElementById(id);
+	const stage = $('stage');
+	const cursor = $('cursor');
+	const bubble = $('bubble');
+	const card = $('card');
+	const caption = $('caption');
+	const intro = $('intro');
+	const outro = $('outro');
+	const progress = $('progressBar');
+	const historyPane = $('historyPane');
+	const notePane = $('notePane');
+	const callout = $('callout');
+	const params = new URLSearchParams(location.search);
+	const capture = params.get('capture') === '1';
+	if (capture) stage.classList.add('capture');
+
+	const phrase1 = $('phrase1');
+	const phrase2 = $('phrase2');
+	const cardTranslation = $('cardTranslation');
+	const cardSource = $('cardSource');
+	const cardMeta = $('cardMeta');
+	const appendBtn = $('appendBtn');
+	const insertBtn = $('insertBtn');
+	const undoIcon = $('undoIcon');
+	const noteSrc = $('noteSrc');
+	const noteDst = $('noteDst');
+
+	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+	const waitFor = (el, ms = 700) => {
+		const rect = el.getBoundingClientRect();
+		const stageRect = stage.getBoundingClientRect();
+		const scale = stageRect.width / 1280;
+		return {
+			x: (rect.left - stageRect.left) / scale + rect.width / 2,
+			y: (rect.top - stageRect.top) / scale + rect.height / 2,
+		};
+	};
+	const moveTo = async (el, duration = 650) => {
+		const point = waitFor(el);
+		cursor.style.transitionDuration = `${duration}ms`;
+		cursor.style.transform = `translate(${point.x - 3}px, ${point.y - 3}px)`;
+		await sleep(duration + 40);
+	};
+	const click = async () => {
+		cursor.classList.add('click');
+		await sleep(220);
+		cursor.classList.remove('click');
+	};
+	const showCaption = async (step, en, zh) => {
+		$('capStep').textContent = step;
+		$('capEn').textContent = en;
+		$('capZh').textContent = zh;
+		caption.classList.add('show');
+		await sleep(200);
+	};
+	const hideCaption = () => caption.classList.remove('show');
+	const stream = async (text, speed = 26) => {
+		cardTranslation.textContent = '';
+		const cursorSpan = document.createElement('span');
+		cursorSpan.className = 'cursor';
+		cardTranslation.appendChild(cursorSpan);
+		for (let i = 0; i < text.length; i += 1) {
+			cursorSpan.before(document.createTextNode(text[i]));
+			await sleep(speed);
+		}
+		cursorSpan.remove();
+	};
+	const selectPhrase = async (el, on = true) => {
+		el.classList.toggle('selected', on);
+		await sleep(320);
+	};
+	const reset = () => {
+		phrase1.classList.remove('selected');
+		phrase2.classList.remove('selected');
+		bubble.classList.remove('show');
+		card.classList.remove('show');
+		cardSource.classList.remove('merged');
+		cardTranslation.textContent = '';
+		cardMeta.textContent = 'p.1 · 108 字符 · DeepSeek';
+		appendBtn.textContent = '追加选区';
+		appendBtn.classList.remove('armed');
+		insertBtn.textContent = '记入笔记';
+		insertBtn.classList.add('primary');
+		undoIcon.style.opacity = '.35';
+		historyPane.classList.remove('hidden');
+		notePane.classList.remove('show');
+		callout.classList.remove('show');
+		intro.classList.remove('show');
+		outro.classList.remove('show');
+		caption.classList.remove('show');
+		cursor.style.transitionDuration = '0ms';
+		cursor.style.transform = 'translate(1010px, 560px)';
+		progress.style.width = '0%';
+		stage.dataset.playing = '1';
+	};
+
+	const timeline = async () => {
+		reset();
+		await sleep(120);
+		intro.classList.add('show');
+		await sleep(1500);
+		intro.classList.remove('show');
+		await sleep(580);
+
+		// Step 1: select
+		await showCaption('01 / 05', 'Select a passage in the PDF', '在 PDF 中划选一段文字');
+		await moveTo(phrase1, 900);
+		await sleep(160);
+		await selectPhrase(phrase1, true);
+		await sleep(420);
+
+		// Step 2: bubble
+		const bubblePoint = waitFor(phrase1);
+		bubble.style.left = `${bubblePoint.x - 44}px`;
+		bubble.style.top = `${bubblePoint.y + 14}px`;
+		bubble.classList.add('show');
+		await moveTo(bubble, 520);
+		await sleep(300);
+		await click();
+		bubble.classList.remove('show');
+		await sleep(340);
+
+		// Step 3: translate
+		await showCaption('02 / 05', 'Translate in place — streamed', '就地翻译，译文逐字出现');
+		card.classList.add('show');
+		cardSource.textContent = 'The encoder maps an input sequence of symbol representations to a sequence of continuous representations.';
+		cardMeta.textContent = 'p.1 · 108 字符 · DeepSeek';
+		await stream('编码器把输入的符号表示序列映射为连续表示序列，用于后续的解码与注意力计算。');
+		await sleep(720);
+
+		// Step 4: append
+		await showCaption('03 / 05', 'Append selection to stitch broken sentences', '「追加选区」拼接被图表/分栏打断的句子');
+		await moveTo(appendBtn, 620);
+		await click();
+		appendBtn.textContent = '选择中…';
+		appendBtn.classList.add('armed');
+		await sleep(380);
+		await moveTo(phrase2, 900);
+		await sleep(120);
+		await selectPhrase(phrase2, true);
+		await sleep(450);
+		appendBtn.textContent = '追加选区';
+		appendBtn.classList.remove('armed');
+		cardSource.classList.add('merged');
+		cardSource.textContent = 'The encoder maps an input sequence of symbol representations to a sequence of continuous representations. The decoder generates an output sequence one element at a time, attending to the encoder output.';
+		cardMeta.textContent = 'p.1 · 152 字符 · DeepSeek · 合并 2 段';
+		undoIcon.style.opacity = '1';
+		await stream('编码器将输入符号序列映射为连续表示；解码器再逐个生成输出，并关注编码器的输出。');
+		await sleep(820);
+
+		// Step 5: save note
+		await showCaption('04 / 05', 'Save the original + translation to your note', '原文、译文与页码链接一键记入笔记');
+		await moveTo(insertBtn, 600);
+		await click();
+		insertBtn.textContent = '已记入笔记';
+		insertBtn.classList.remove('primary');
+		historyPane.classList.add('hidden');
+		notePane.classList.add('show');
+		noteSrc.textContent = cardSource.textContent;
+		noteDst.textContent = cardTranslation.textContent;
+		await sleep(120);
+		callout.classList.add('show');
+		await sleep(1250);
+
+		// Step 6: outro
+		await showCaption('05 / 05', 'Keep reading — history and glossary are one click away', '历史与术语表随时可用，继续精读');
+		await sleep(900);
+		await hideCaption();
+		card.classList.remove('show');
+		await sleep(240);
+		outro.classList.add('show');
+		stage.dataset.playing = '0';
+		await sleep(3000);
+		if (!capture) timeline();
+	};
+
+	// Deterministic preview states, useful for screenshots: ?step=1..5
+	const renderStep = (step) => {
+		reset();
+		historyPane.classList.remove('hidden');
+		if (step >= 1) {
+			phrase1.classList.add('selected');
+		}
+		if (step >= 2) {
+			const point = waitFor(phrase1);
+			bubble.style.left = `${point.x - 44}px`;
+			bubble.style.top = `${point.y + 14}px`;
+			bubble.classList.add('show');
+		}
+		if (step >= 3) {
+			bubble.classList.remove('show');
+			card.classList.add('show');
+			cardSource.textContent = 'The encoder maps an input sequence of symbol representations to a sequence of continuous representations.';
+			cardMeta.textContent = 'p.1 · 108 字符 · DeepSeek';
+			cardTranslation.textContent = '编码器把输入的符号表示序列映射为连续表示序列，用于后续的解码与注意力计算。';
+		}
+		if (step >= 4) {
+			phrase2.classList.add('selected');
+			cardSource.classList.add('merged');
+			cardSource.textContent = 'The encoder maps an input sequence of symbol representations to a sequence of continuous representations. The decoder generates an output sequence one element at a time, attending to the encoder output.';
+			cardMeta.textContent = 'p.1 · 152 字符 · DeepSeek · 合并 2 段';
+			undoIcon.style.opacity = '1';
+			cardTranslation.textContent = '编码器将输入符号序列映射为连续表示；解码器再逐个生成输出，并关注编码器的输出。';
+		}
+		if (step >= 5) {
+			historyPane.classList.add('hidden');
+			notePane.classList.add('show');
+			noteSrc.textContent = cardSource.textContent;
+			noteDst.textContent = cardTranslation.textContent;
+			callout.classList.add('show');
+		}
+	};
+
+	const step = params.get('step');
+	if (step) {
+		stage.classList.add('no-anim');
+		renderStep(Number(step));
+	}
+	else timeline();
+
+	// Progress bar follows a ~24s loop.
+	let started = performance.now();
+	const tick = () => {
+		if (!capture) {
+			const elapsed = (performance.now() - started) % 24000;
+			progress.style.width = `${(elapsed / 24000) * 100}%`;
+		}
+		requestAnimationFrame(tick);
+	};
+	requestAnimationFrame(tick);
+
+	$('replay').addEventListener('click', () => {
+		started = performance.now();
+		timeline();
+	});
+
+	const fit = () => {
+		const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+		stage.style.transform = `scale(${scale})`;
+	};
+	fit();
+	window.addEventListener('resize', fit);
+})();
+</script>
+</body>
+</html>
