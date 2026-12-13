@@ -1,21 +1,34 @@
-<img src="docs/images/icon-512.png" width="88" align="right" />
+<div align="center">
+	<img src="docs/images/icon-512.png" width="96" alt="PDF Scholar icon" />
+	<h1>PDF Scholar</h1>
+	<p><strong>Read, translate and understand research papers — without leaving Obsidian.</strong></p>
+	<p>PDF 划词翻译 · AI 阅读助手 · 论文记忆</p>
+	<p>
+		<img src="https://img.shields.io/github/v/release/daiyonglin/Obsidian-PDF-translator" alt="Release" />
+		<img src="https://img.shields.io/github/license/daiyonglin/Obsidian-PDF-translator" alt="License" />
+		<img src="https://img.shields.io/badge/Obsidian-1.13.1%2B-7c3aed" alt="Obsidian 1.13.1+" />
+		<img src="https://img.shields.io/badge/Obsidian%20Community-Listed-8a7cf5" alt="Obsidian Community" />
+	</p>
+	<p>
+		<a href="#english">English</a> ·
+		<a href="#简体中文">简体中文</a> ·
+		<a href="#memory-architecture">Memory architecture</a>
+	</p>
+</div>
 
-# PDF Scholar · PDF 划词翻译
+## Demo
 
-**Read PDFs without leaving Obsidian.** Select a passage, translate it in place, stitch sentences broken by formulas, figures or columns, ask the AI reading assistant about the whole paper, and save the result to your Markdown notes.
-
-![Release](https://img.shields.io/github/v/release/daiyonglin/Obsidian-PDF-translator)
-![License](https://img.shields.io/github/license/daiyonglin/Obsidian-PDF-translator)
-![Obsidian](https://img.shields.io/badge/Obsidian-1.13.1%2B-7c3aed)
-![Community](https://img.shields.io/badge/Obsidian%20Community-Listed-8a7cf5)
-
-[English](#english) · [简体中文](#简体中文)
-
-> Demo: the GIF above loops the whole workflow. You can also download the [standalone HTML demo](docs/demo.html) (open it in a browser) or the [MP4](docs/images/demo.mp4).
+A short walkthrough of the current workflow: select a passage, attach it to the reading assistant, ask your own question, get a cited answer, then save a concise summary to your notes.
 
 ![PDF Scholar demo](docs/images/demo.gif)
 
-*Simulated demo for illustration; the actual UI follows your Obsidian theme and settings.*
+*Simulated demo for illustration; the actual UI follows your Obsidian theme and settings. [Standalone HTML demo](docs/demo.html) · [MP4](docs/images/demo.mp4).*
+
+## Memory architecture
+
+![PDF Scholar memory architecture](docs/figures/memory-architecture.png)
+
+*Layered paper / session / research memory, retrieval and write-back pipeline. [Vector PDF](docs/figures/memory-architecture.pdf) · [SVG source](docs/figures/memory-architecture.svg) · [Figure caption](docs/figures/README.md).*
 
 ---
 
@@ -28,7 +41,7 @@ Reading a paper usually means switching between Obsidian, a browser, and a trans
 
 PDF Scholar works directly on Obsidian's PDF text layer:
 
-**Select → translate → stitch broken fragments → save to notes.**
+**Select → translate or ask AI → cited answer → stitch broken fragments → save a concise note.**
 
 ### Features
 
@@ -38,7 +51,7 @@ PDF Scholar works directly on Obsidian's PDF text layer:
 | **Selection stitching** | Sentences broken by formulas, figures, tables, columns or pages can be appended and re-translated as one passage. |
 | **AI reading assistant** | Index the whole paper and ask about methods, equations, experiments or selected passages; answers cite pages and can be inserted into notes. |
 | **Translation card** | Collapsible source, streamed translation, page number and engine; retranslate, undo the last append, copy, or save to a note. |
-| **Save to notes** | Insert a quote callout with the source, translation, engine/time and a page link such as `[[paper.pdf#page=3]]`. Undo with `Ctrl/Cmd+Z`. |
+| **Save to notes** | Save translations or AI answers with a page link such as `[[paper.pdf#page=3]]`; AI answers offer a concise “question + summary” insert so full answers are not pasted by default. |
 | **Translation history** | Searchable sidebar: copy, insert into a note, delete. |
 | **Glossary** | Add, edit, search and delete term pairs; paste import or file import from `.txt`, `.csv`, `.json`; export to the clipboard. Terms are injected into the prompt and the cache key. |
 | **Engines** | DeepSeek or any OpenAI-compatible endpoint, with Google free translation as a no-key fallback. |
@@ -250,7 +263,7 @@ On Obsidian 1.13.1+, settings are declared with the declarative settings API, so
 | Translation is slow or stuck | Disable **Streaming** in settings; check your proxy/network; Google fallback may be rate-limited. |
 | No hotkey | No default hotkey is set. Go to **Settings → Hotkeys** and search for **翻译 PDF 选区**. |
 | Where is my data? | Cache/history live in `.obsidian/plugins/pdf-translator/`; clear them from settings. |
-| After updating to 0.1.2 | 0.1.2 requires Obsidian 1.13.1+. On older versions, keep using 0.1.1. |
+| After updating to 0.2.2 | 0.2.2 requires Obsidian 1.13.1+. On older versions, keep using 0.1.1. |
 
 ### Development
 
@@ -287,11 +300,11 @@ PDF Scholar 直接工作在 Obsidian 的 PDF 文本层上：
 | **选区拼接** | 被公式、图表、表格、分栏或分页打断的句子，可以追加选区后合并重译。 |
 | **AI 阅读助手** | 自动索引整篇论文，可追问方法、公式、实验或选中段落；回答带页码，可插入笔记。 |
 | **译文卡片** | 原文折叠、流式译文、页码与引擎；支持重新翻译、撤销追加、复制、记入笔记。 |
-| **记入笔记** | 生成包含原文、译文、引擎/时间和 `[[论文.pdf#page=3]]` 页码链接的引用块，可用 `Ctrl/Cmd+Z` 撤销。 |
+| **记入笔记** | 保存译文或 AI 回答，并带 `[[论文.pdf#page=3]]` 页码链接；AI 回答提供「问题 + 精简总结」插入，不默认粘贴全文。 |
 | **译文历史** | 侧边栏搜索、复制、记入笔记、删除。 |
 | **术语表** | 增删改查、搜索；支持粘贴导入，或从 `.txt` / `.csv` / `.json` 文件导入；可导出到剪贴板。术语会注入提示词并参与缓存键。 |
 | **多引擎** | DeepSeek 或任意 OpenAI 兼容接口；无 Key 时可用 Google 免费翻译兜底。 |
-| **流式输出与缓存** | 支持流式显示；相同请求命中本地缓存。 |
+| **流式输出与缓存** | 翻译与 AI 回答支持流式显示；相同翻译请求命中本地缓存。 |
 | **不占用默认快捷键** | 避免与现有快捷键冲突；需要时自行绑定。 |
 | **隐私优先** | 无遥测、不上传笔记；只发送你主动翻译或提问的相关内容。 |
 
@@ -495,7 +508,7 @@ Obsidian 1.13.1+ 使用声明式设置 API，设置项也会出现在 Obsidian �
 | 翻译很慢或卡住 | 在设置中关闭「流式输出」；检查代理/网络；Google 免费接口可能限流。 |
 | 没有快捷键 | 插件默认不占用快捷键；到 **设置 → 快捷键** 搜索 **翻译 PDF 选区** 自行绑定。 |
 | 数据在哪里？ | 缓存/历史在 `.obsidian/plugins/pdf-translator/`；可在设置中清空。 |
-| 升级到 0.1.2 后不可用 | 0.1.2 需要 Obsidian 1.13.1+；旧版本继续使用 0.1.1。 |
+| 升级到 0.2.2 后不可用 | 0.2.2 需要 Obsidian 1.13.1+；旧版本继续使用 0.1.1。 |
 
 ### 开发
 
