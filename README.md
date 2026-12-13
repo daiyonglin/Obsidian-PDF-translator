@@ -13,6 +13,8 @@
 
 ![PDF Inline Translator demo](docs/images/demo.gif)
 
+*Simulated demo for illustration; the actual UI follows your Obsidian theme and settings.*
+
 ---
 
 <a id="english"></a>
