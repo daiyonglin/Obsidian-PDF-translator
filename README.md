@@ -28,7 +28,7 @@ A short walkthrough of the current workflow: select a passage, attach it to the 
 
 ![PDF Scholar memory architecture](docs/figures/memory-architecture.png)
 
-*Layered paper / session / research memory, retrieval and write-back pipeline. [Vector PDF](docs/figures/memory-architecture.pdf) · [SVG source](docs/figures/memory-architecture.svg) · [Figure caption](docs/figures/README.md).*
+*Layered memory architecture and lifecycle: working, paper and session memory are implemented; research and user memory are planned extension points.*
 
 ---
 
@@ -129,7 +129,7 @@ The **阅读助手** sidebar indexes the current PDF once (pages, sections, abst
 
 The assistant uses the same OpenAI-compatible endpoint/model configured for translation. Indexing and answers are sent only when you open the assistant or ask a question; memory files stay in the plugin data directory.
 
-[Memory architecture (Figure 1)](docs/figures/memory-architecture.png) · [vector PDF](docs/figures/memory-architecture.pdf)
+
 
 #### Stitch broken selections
 
