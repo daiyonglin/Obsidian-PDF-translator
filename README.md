@@ -1,4 +1,6 @@
-# PDF Inline Translator
+<img src="docs/images/icon-512.png" width="88" align="right" />
+
+# PDF Scholar · PDF 划词翻译
 
 **Read PDFs without leaving Obsidian.** Select a passage, translate it in place, stitch sentences broken by formulas, figures or columns, ask the AI reading assistant about the whole paper, and save the result to your Markdown notes.
 
@@ -11,7 +13,7 @@
 
 > Demo: the GIF above loops the whole workflow. You can also download the [standalone HTML demo](docs/demo.html) (open it in a browser) or the [MP4](docs/images/demo.mp4).
 
-![PDF Inline Translator demo](docs/images/demo.gif)
+![PDF Scholar demo](docs/images/demo.gif)
 
 *Simulated demo for illustration; the actual UI follows your Obsidian theme and settings.*
 
@@ -24,7 +26,7 @@
 
 Reading a paper usually means switching between Obsidian, a browser, and a translation app. Worse, PDF selections often break at formulas, figures, tables, columns or page boundaries, so you cannot even copy the sentence you want.
 
-PDF Inline Translator works directly on Obsidian's PDF text layer:
+PDF Scholar works directly on Obsidian's PDF text layer:
 
 **Select → translate → stitch broken fragments → save to notes.**
 
@@ -32,7 +34,7 @@ PDF Inline Translator works directly on Obsidian's PDF text layer:
 
 | Feature | What it does |
 |---|---|
-| **Inline translation** | Select text in a PDF; a small `翻译` bubble appears. Click it to translate in place. |
+| **Inline translation** | Select text in a PDF; the bubble offers **翻译** and **提问 AI**. Click translate to translate in place. |
 | **Selection stitching** | Sentences broken by formulas, figures, tables, columns or pages can be appended and re-translated as one passage. |
 | **AI reading assistant** | Index the whole paper and ask about methods, equations, experiments or selected passages; answers cite pages and can be inserted into notes. |
 | **Translation card** | Collapsible source, streamed translation, page number and engine; retranslate, undo the last append, copy, or save to a note. |
@@ -55,16 +57,16 @@ PDF Inline Translator works directly on Obsidian's PDF text layer:
 #### Community plugins (recommended)
 
 1. Open **Settings → Community plugins** in Obsidian.
-2. Click **Browse**, search for **PDF Inline Translator**.
+2. Click **Browse**, search for **PDF Scholar**.
 3. **Install**, then **Enable**.
 
 The community listing is here: <https://community.obsidian.md/plugins/pdf-translator>
 
 #### Manual installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.0).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.1).
 2. Copy them into `<Vault>/.obsidian/plugins/pdf-translator/`.
-3. Restart Obsidian (or reload the vault), then enable **PDF Inline Translator** in **Settings → Community plugins**.
+3. Restart Obsidian (or reload the vault), then enable **PDF Scholar** in **Settings → Community plugins**.
 
 #### BRAT (beta builds)
 
@@ -103,7 +105,7 @@ npm run build
 The **阅读助手** sidebar indexes the current PDF once (pages, sections, abstract, method, experiments, conclusion) and keeps that paper memory locally. It can answer questions while you are still reading the abstract, because it has the paper's structure and summaries, not only the visible page.
 
 - Open the assistant from the ribbon (book icon) or run **打开阅读助手**.
-- Click the sparkles icon on a translation card to explain the selected passage in context.
+- Select a passage and click **提问 AI** in the bubble: the passage is attached to the chat, then you type your own question. The same happens with the sparkles icon on a translation card.
 - Follow-up questions keep the same paper context; answers show page citations such as `[p.3]`.
 - Use **插入笔记** on an answer to save it to your note; use the brain icon to review automatically extracted memories.
 - Long conversations keep a compact digest of earlier questions, so early questions are not forgotten even when recent turns are trimmed.
@@ -161,7 +163,7 @@ Click the languages ribbon icon, or run **打开译文历史** (Open translation
 
 #### Glossary
 
-Open **Settings → PDF Inline Translator → 术语表** to manage term pairs.
+Open **Settings → PDF Scholar → 术语表** to manage term pairs.
 
 - Add, edit, delete and search terms.
 - **Paste import** supports `原词 = 译法`, `原词 => 译法`, or tab-separated lines.
@@ -269,7 +271,7 @@ MIT
 
 读论文时，我们通常要在 Obsidian、浏览器和翻译软件之间来回切换；更麻烦的是，PDF 里的句子经常被公式、图表、表格、分栏或分页打断，连复制完整句子都做不到。
 
-PDF Inline Translator 直接工作在 Obsidian 的 PDF 文本层上：
+PDF Scholar 直接工作在 Obsidian 的 PDF 文本层上：
 
 **划选 → 翻译 → 拼接被截断的片段 → 向 AI 助手追问整篇论文 → 记入笔记。**
 
@@ -277,7 +279,7 @@ PDF Inline Translator 直接工作在 Obsidian 的 PDF 文本层上：
 
 | 功能 | 说明 |
 |---|---|
-| **划词即译** | 在 PDF 中选中文字，出现「翻译」气泡，点击就地翻译。 |
+| **划词即译** | 在 PDF 中选中文字，气泡提供「翻译」和「提问 AI」；点击翻译就地翻译。 |
 | **选区拼接** | 被公式、图表、表格、分栏或分页打断的句子，可以追加选区后合并重译。 |
 | **AI 阅读助手** | 自动索引整篇论文，可追问方法、公式、实验或选中段落；回答带页码，可插入笔记。 |
 | **译文卡片** | 原文折叠、流式译文、页码与引擎；支持重新翻译、撤销追加、复制、记入笔记。 |
@@ -300,14 +302,14 @@ PDF Inline Translator 直接工作在 Obsidian 的 PDF 文本层上：
 #### 社区插件市场（推荐）
 
 1. 打开 Obsidian **设置 → 第三方插件**；
-2. 点击 **浏览**，搜索 **PDF Inline Translator**；
+2. 点击 **浏览**，搜索 **PDF Scholar**；
 3. **安装**，然后 **启用**。
 
 社区页面：<https://community.obsidian.md/plugins/pdf-translator>
 
 #### 手动安装
 
-1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.0)下载 `main.js`、`manifest.json`、`styles.css`；
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.1)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用。
 
@@ -348,7 +350,7 @@ npm run build
 右侧「阅读助手」会为当前 PDF 建立一次整篇索引（页码、章节、摘要、方法、实验、结论），并把论文记忆保存在本地。因此你刚开始读 Abstract 时，它已经能回答 Method / Experiments 里的问题。
 
 - 点击左侧 ribbon 的书本图标，或运行命令 **打开阅读助手**；
-- 在译文卡片上点 ✨「AI 讲解」，让助手结合上下文解释选中的段落；
+- 划选后点气泡里的 **提问 AI**（或译文卡片的 ✨ 图标）：选中文本会附加到右侧聊天框，你再输入自己的问题；
 - 多轮追问共享同一篇论文的上下文，回答带 `[p.3]` 页码引用；
 - 回答下方点「插入笔记」写入当前笔记；点标题栏的 brain 图标审阅自动提取的记忆；
 - 较长对话会保留早期问答的压缩摘要，避免多轮之后忘记最开始的问题。
@@ -404,7 +406,7 @@ npm run build
 
 #### 术语表
 
-打开 **设置 → PDF Inline Translator → 术语表**：
+打开 **设置 → PDF Scholar → 术语表**：
 
 - 添加、编辑、删除、搜索术语；
 - **粘贴导入**支持 `原词 = 译法`、`原词 => 译法` 或 Tab 分隔；

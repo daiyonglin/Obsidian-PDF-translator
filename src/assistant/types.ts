@@ -88,6 +88,10 @@ export interface ChatMessage {
 	ts: number;
 	/** 本次回答引用的页码（用于展示）。 */
 	pages?: number[];
+	/** 用户提问时附加的选中文本。 */
+	selection?: string;
+	/** 选中文本所在页码。 */
+	page?: number | null;
 }
 
 export interface MemoryItem {

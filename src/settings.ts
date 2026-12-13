@@ -1,5 +1,5 @@
 import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
-import type { SettingDefinitionItem } from 'obsidian';
+import type { SettingDefinition, SettingDefinitionItem, SettingGroupItem } from 'obsidian';
 
 import type PdfTranslatorPlugin from './main';
 import { ENGINE_OPTIONS, TARGET_LANGUAGES } from './types';
@@ -16,6 +16,50 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
+		const all = this.buildDefinitions();
+		const pick = (names: string[]): SettingGroupItem[] =>
+			all.filter(
+				(item): item is SettingDefinition =>
+					!('type' in item) && names.includes(item.name),
+			);
+		return [
+			{
+				type: 'group',
+				heading: '翻译与引擎',
+				items: pick([
+					'翻译引擎',
+					'接口地址',
+					'模型',
+					'API 密钥',
+					'目标语言',
+					'流式输出',
+					'使用翻译缓存',
+				]),
+			},
+			{
+				type: 'group',
+				heading: '术语表',
+				items: pick([
+					'术语表',
+					'粘贴导入术语',
+					'从文件导入术语',
+					'导出术语到剪贴板',
+				]),
+			},
+			{
+				type: 'group',
+				heading: '阅读助手',
+				items: pick(['阅读助手', '打开 PDF 时建立索引', '上下文上限', '自动记忆']),
+			},
+			{
+				type: 'group',
+				heading: '数据与维护',
+				items: pick(['清空翻译缓存', '清空译文历史', '说明']),
+			},
+		];
+	}
+
+	private buildDefinitions(): SettingDefinitionItem[] {
 		const settings = this.plugin.settings;
 		const languageOptions = Object.fromEntries(
 			TARGET_LANGUAGES.map((language) => [language.code, language.label]),

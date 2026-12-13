@@ -21,13 +21,13 @@ export class AssistantView extends ItemView {
 	private messagesEl: HTMLElement | null = null;
 	private inputEl: HTMLTextAreaElement | null = null;
 	private statusEl: HTMLElement | null = null;
-	private contextEl: HTMLElement | null = null;
+	private attachmentEl: HTMLElement | null = null;
 	private sendButton: HTMLButtonElement | null = null;
 	private stopButton: HTMLButtonElement | null = null;
 	private memoryButton: HTMLButtonElement | null = null;
 	private busy = false;
-	private selection = '';
-	private selectionPage: number | null = null;
+	private attachedSelection = '';
+	private attachedPage: number | null = null;
 	private unsubscribe: (() => void) | null = null;
 	private pendingStreamEl: HTMLElement | null = null;
 
@@ -46,7 +46,7 @@ export class AssistantView extends ItemView {
 	}
 
 	getIcon(): string {
-		return 'book-open';
+		return 'pdf-scholar';
 	}
 
 	async onOpen(): Promise<void> {
@@ -73,19 +73,13 @@ export class AssistantView extends ItemView {
 		await this.service.ensureForView(pdfView);
 	}
 
-	/** 由卡片「AI 讲解」调用：选中一段文本并可直接提问。 */
-	async explainSelection(selection: string, page: number | null, autoAsk = true): Promise<void> {
-		this.selection = selection.trim();
-		this.selectionPage = page;
-		this.renderContext();
+	/** 由 PDF 气泡「提问 AI」或卡片「加入提问」调用：附加选中文本，等待用户输入问题。 */
+	async attachSelection(selection: string, page: number | null): Promise<void> {
+		this.attachedSelection = selection.trim();
+		this.attachedPage = page;
 		await this.ensurePaper();
-		if (autoAsk && this.selection) {
-			await this.send(
-				`请解释这段内容，并结合上下文说明它在论文中的作用：\n\n${this.selection}`,
-			);
-		} else {
-			this.inputEl?.focus();
-		}
+		this.renderAttachment();
+		this.inputEl?.focus();
 	}
 
 	private renderShell(): void {
@@ -96,7 +90,7 @@ export class AssistantView extends ItemView {
 		const header = container.createDiv({ cls: 'pst-assistant-head' });
 		const titleRow = header.createDiv({ cls: 'pst-assistant-title-row' });
 		const icon = titleRow.createSpan({ cls: 'pst-assistant-icon' });
-		setIcon(icon, 'book-open');
+		setIcon(icon, 'pdf-scholar');
 		titleRow.createSpan({ text: '阅读助手', cls: 'pst-assistant-title' });
 		const actions = titleRow.createDiv({ cls: 'pst-assistant-actions' });
 		this.memoryButton = actions.createEl('button', {
@@ -115,11 +109,11 @@ export class AssistantView extends ItemView {
 		});
 
 		this.statusEl = header.createDiv({ cls: 'pst-assistant-status' });
-		this.contextEl = container.createDiv({ cls: 'pst-assistant-context' });
 		container.createDiv({ cls: 'pst-assistant-divider' });
 
 		this.messagesEl = container.createDiv({ cls: 'pst-assistant-messages' });
 		const composer = container.createDiv({ cls: 'pst-assistant-composer' });
+		this.attachmentEl = composer.createDiv({ cls: 'pst-assistant-attachment-container' });
 		this.inputEl = composer.createEl('textarea', {
 			cls: 'pst-assistant-input',
 			attr: { placeholder: '针对这篇论文提问…', rows: '3' },
@@ -146,7 +140,7 @@ export class AssistantView extends ItemView {
 			}
 		});
 
-		this.renderContext();
+		this.renderAttachment();
 	}
 
 	private refresh(): void {
@@ -161,7 +155,7 @@ export class AssistantView extends ItemView {
 		this.updateMemoryButton(session.memories);
 		if (this.busy) return;
 		this.renderMessages(session.messages);
-		this.renderContext();
+		this.renderAttachment();
 		this.updateComposer();
 		window.setTimeout(() => this.scrollToBottom(), 80);
 	}
@@ -175,6 +169,11 @@ export class AssistantView extends ItemView {
 
 	private applyProgress(progress: AssistantProgress): void {
 		if (!this.statusEl) return;
+		if (progress.stage === 'ready') {
+			this.statusEl.setText('');
+			this.statusEl.removeClass('is-error');
+			return;
+		}
 		this.statusEl.setText(progress.message);
 		this.statusEl.toggleClass('is-error', progress.stage === 'error');
 	}
@@ -189,7 +188,7 @@ export class AssistantView extends ItemView {
 		const wrap = this.messagesEl.createDiv({ cls: 'pst-assistant-empty' });
 		wrap.createEl('p', { text: '打开一篇带文本层的 PDF，助手会索引整篇论文。' });
 		wrap.createEl('p', {
-			text: '然后可以在这里追问方法、公式、实验，或从译文卡片点「AI 讲解」。',
+			text: '在 PDF 中选中文字后点「提问 AI」，或从译文卡片点「加入提问」。',
 			cls: 'pst-assistant-muted',
 		});
 	}
@@ -209,6 +208,7 @@ export class AssistantView extends ItemView {
 
 	private renderSuggestions(): void {
 		if (!this.messagesEl) return;
+		this.messagesEl.empty();
 		const index = this.service.snapshot().index;
 		const questions =
 			index?.summary?.questions && index.summary.questions.length > 0
@@ -236,7 +236,15 @@ export class AssistantView extends ItemView {
 		if (message.role === 'assistant') {
 			void this.renderMarkdown(body, message.content);
 		} else {
-			body.setText(message.content);
+			if (message.selection) {
+				const quote = body.createEl('blockquote', { cls: 'pst-assistant-quote' });
+				quote.createDiv({
+					cls: 'pst-assistant-quote-label',
+					text: `选中${message.page ? ` p.${message.page}` : ''}`,
+				});
+				quote.createDiv({ text: message.selection.slice(0, 600) });
+			}
+			body.createDiv({ text: message.content });
 		}
 		if (message.role === 'assistant' && message.pages && message.pages.length > 0) {
 			const pages = item.createDiv({ cls: 'pst-assistant-pages' });
@@ -268,7 +276,7 @@ export class AssistantView extends ItemView {
 			const candidate = messages[cursor];
 			if (candidate?.role === 'user') return candidate.content;
 		}
-		return 'AI 讲解';
+		return '选中内容';
 	}
 
 	private async renderMarkdown(el: HTMLElement, text: string): Promise<void> {
@@ -280,36 +288,33 @@ export class AssistantView extends ItemView {
 		}
 	}
 
-	private renderContext(): void {
-		if (!this.contextEl) return;
-		this.contextEl.empty();
-		const index = this.service.snapshot().index;
-		if (index) {
-			this.contextEl.createSpan({
-				cls: 'pst-context-chip is-static',
-				text: `整篇已索引 · ${index.numPages} 页`,
-			});
-		}
-		if (this.selection) {
-			const chip = this.contextEl.createSpan({ cls: 'pst-context-chip' });
-			chip.createSpan({ text: `选中${this.selectionPage ? ` p.${this.selectionPage}` : ''}` });
-			const remove = chip.createEl('button', { cls: 'pst-context-remove', text: '×' });
-			remove.addEventListener('click', () => {
-				this.selection = '';
-				this.selectionPage = null;
-				this.renderContext();
-			});
-		}
-		const pageChip = this.contextEl.createEl('button', { cls: 'pst-context-chip', text: '当前页上下文' });
-		pageChip.addEventListener('click', () => {
-			pageChip.toggleClass('is-off', !pageChip.hasClass('is-off'));
+	private renderAttachment(): void {
+		if (!this.attachmentEl) return;
+		this.attachmentEl.empty();
+		if (!this.attachedSelection) return;
+		const chip = this.attachmentEl.createDiv({ cls: 'pst-assistant-attachment' });
+		const icon = chip.createSpan({ cls: 'pst-assistant-attachment-icon' });
+		setIcon(icon, 'paperclip');
+		const text = chip.createDiv({ cls: 'pst-assistant-attachment-text' });
+		text.createDiv({
+			cls: 'pst-assistant-attachment-label',
+			text: `已添加选中${this.attachedPage ? ` · p.${this.attachedPage}` : ''}`,
 		});
-		if (this.service.snapshot().session?.lastPage) {
-			this.contextEl.createSpan({
-				cls: 'pst-context-chip is-static',
-				text: `上次读到 p.${this.service.snapshot().session?.lastPage}`,
-			});
-		}
+		text.createDiv({
+			cls: 'pst-assistant-attachment-preview',
+			text: this.attachedSelection.slice(0, 180),
+		});
+		const remove = chip.createEl('button', {
+			cls: 'pst-assistant-attachment-remove',
+			text: '×',
+			attr: { 'aria-label': '移除选中文本' },
+		});
+		remove.addEventListener('click', () => {
+			this.attachedSelection = '';
+			this.attachedPage = null;
+			this.renderAttachment();
+			this.inputEl?.focus();
+		});
 	}
 
 	private updateMemoryButton(memories: MemoryItem[]): void {
@@ -325,15 +330,14 @@ export class AssistantView extends ItemView {
 	private context(): AssistantContext {
 		const session = this.service.snapshot().session;
 		const page =
-			this.selectionPage ??
+			this.attachedPage ??
 			getPdfCurrentPage(getActivePdfView(this.app)) ??
 			session?.lastPage ??
 			null;
-		const pageChip = this.contextEl?.querySelector('.pst-context-chip.is-off');
 		return {
 			page,
-			selection: this.selection,
-			includePage: !pageChip,
+			selection: this.attachedSelection,
+			includePage: true,
 		};
 	}
 
@@ -360,6 +364,9 @@ export class AssistantView extends ItemView {
 			});
 			this.busy = false;
 			this.updateComposer();
+			this.attachedSelection = '';
+			this.attachedPage = null;
+			this.renderAttachment();
 			this.refresh();
 			this.pendingStreamEl = null;
 		} catch (error) {
@@ -386,7 +393,16 @@ export class AssistantView extends ItemView {
 		for (const message of existing) this.renderMessage(message);
 		const user = this.messagesEl.createDiv({ cls: 'pst-assistant-message is-user' });
 		user.createDiv({ cls: 'pst-assistant-message-meta', text: '你' });
-		user.createDiv({ cls: 'pst-assistant-message-body', text: question });
+		const userBody = user.createDiv({ cls: 'pst-assistant-message-body' });
+		if (this.attachedSelection) {
+			const quote = userBody.createEl('blockquote', { cls: 'pst-assistant-quote' });
+			quote.createDiv({
+				cls: 'pst-assistant-quote-label',
+				text: `选中${this.attachedPage ? ` p.${this.attachedPage}` : ''}`,
+			});
+			quote.createDiv({ text: this.attachedSelection.slice(0, 600) });
+		}
+		userBody.createDiv({ text: question });
 		const assistant = this.messagesEl.createDiv({ cls: 'pst-assistant-message is-assistant' });
 		assistant.createDiv({ cls: 'pst-assistant-message-meta', text: 'AI 阅读助手' });
 		this.pendingStreamEl = assistant.createDiv({

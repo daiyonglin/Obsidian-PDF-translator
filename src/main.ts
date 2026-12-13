@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Plugin, TFile } from 'obsidian';
+import { addIcon, MarkdownView, Notice, Plugin, TFile } from 'obsidian';
 
 import { getActivePdfView } from './assistant/pdf-source';
 import { AssistantService } from './assistant/service';
@@ -16,6 +16,7 @@ import { DEFAULT_SETTINGS, glossarySignature } from './types';
 import type { PdfSelection, PdfTranslatorSettings } from './types';
 import { TranslateBubble } from './ui/bubble';
 import { TranslationCard } from './ui/card';
+import { SCHOLAR_ICON_SVG } from './ui/icon';
 import { logDebug, logError } from './utils/log';
 import { joinFragments } from './utils/text';
 
@@ -53,6 +54,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		await this.initStores();
+		addIcon('pdf-scholar', SCHOLAR_ICON_SVG);
 		this.assistant = new AssistantService(this.app, this.manifest.id, () => this.settings);
 		this.addSettingTab(new PdfTranslatorSettingTab(this.app, this));
 
@@ -73,6 +75,14 @@ export default class PdfTranslatorPlugin extends Plugin {
 		};
 		cleanupLegacyViews();
 		this.app.workspace.onLayoutReady(cleanupLegacyViews);
+
+		// 旧版每次点击都会新建一个历史视图；保留第一个，清理重复标签页。
+		const cleanupHistoryLeaves = (): void => {
+			const leaves = this.app.workspace.getLeavesOfType(HISTORY_VIEW_TYPE);
+			for (const leaf of leaves.slice(1)) leaf.detach();
+		};
+		cleanupHistoryLeaves();
+		this.app.workspace.onLayoutReady(cleanupHistoryLeaves);
 
 
 		this.addCommand({
@@ -108,7 +118,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 			void this.activateHistoryView();
 		});
 
-		this.addRibbonIcon('book-open', '阅读助手', () => {
+		this.addRibbonIcon('pdf-scholar', '阅读助手', () => {
 			void this.activateAssistantView();
 		});
 
@@ -323,9 +333,15 @@ export default class PdfTranslatorPlugin extends Plugin {
 			chars: selection.text.length,
 			text: selection.text.slice(0, 80),
 		});
-		this.bubble = new TranslateBubble(selection, () => {
-			void this.translate(selection);
-		});
+		this.bubble = new TranslateBubble(
+			selection,
+			() => {
+				void this.translate(selection);
+			},
+			() => {
+				void this.attachSelectionToAssistant(selection);
+			},
+		);
 	}
 
 	private async translate(selection: PdfSelection): Promise<void> {
@@ -595,6 +611,11 @@ export default class PdfTranslatorPlugin extends Plugin {
 	}
 
 	private async activateHistoryView(): Promise<void> {
+		const existing = this.app.workspace.getLeavesOfType(HISTORY_VIEW_TYPE)[0];
+		if (existing) {
+			await this.app.workspace.revealLeaf(existing);
+			return;
+		}
 		const leaf = this.app.workspace.getRightLeaf(false) ?? this.app.workspace.getLeaf('tab');
 		await leaf.setViewState({ type: HISTORY_VIEW_TYPE, active: true });
 		await this.app.workspace.revealLeaf(leaf);
@@ -612,10 +633,16 @@ export default class PdfTranslatorPlugin extends Plugin {
 		return leaf.view instanceof AssistantView ? leaf.view : null;
 	}
 
+	private async attachSelectionToAssistant(selection: PdfSelection): Promise<void> {
+		const view = await this.activateAssistantView();
+		if (!view) return;
+		await view.attachSelection(selection.text, selection.page);
+	}
+
 	private async openAssistantForCard(card: TranslationCard): Promise<void> {
 		const view = await this.activateAssistantView();
 		if (!view) return;
-		await view.explainSelection(card.getOriginalText(), card.getPage(), true);
+		await view.attachSelection(card.getOriginalText(), card.getPage());
 	}
 
 	insertAssistantAnswer(question: string, answer: string, pages: number[]): void {

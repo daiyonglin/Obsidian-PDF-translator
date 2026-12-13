@@ -662,3 +662,91 @@
 	color: var(--interactive-accent);
 	animation: pst-blink 0.9s steps(1) infinite;
 }
+
+/* 气泡双操作 */
+.pst-bubble {
+	gap: 4px;
+	padding: 4px;
+}
+
+.pst-bubble-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 7px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--text-normal);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.pst-bubble-action:hover {
+	background: var(--background-modifier-hover);
+}
+
+/* 阅读助手的选中文本附件 */
+.pst-assistant-attachment-container {
+	margin-bottom: 6px;
+}
+
+.pst-assistant-attachment {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 7px 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 7px;
+	background: var(--background-secondary);
+}
+
+.pst-assistant-attachment-icon {
+	color: var(--text-faint);
+	display: inline-flex;
+	margin-top: 1px;
+}
+
+.pst-assistant-attachment-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.pst-assistant-attachment-label {
+	font-size: 10px;
+	color: var(--text-muted);
+	margin-bottom: 2px;
+}
+
+.pst-assistant-attachment-preview {
+	font-size: 10.5px;
+	color: var(--text-normal);
+	line-height: 1.45;
+	max-height: 64px;
+	overflow: hidden;
+}
+
+.pst-assistant-attachment-remove {
+	border: none;
+	background: transparent;
+	color: var(--text-faint);
+	cursor: pointer;
+	padding: 0 2px;
+	font-size: 13px;
+}
+
+.pst-assistant-quote {
+	margin: 0 0 6px;
+	padding: 6px 8px;
+	border-left: 2px solid var(--interactive-accent);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: 10.5px;
+	line-height: 1.45;
+}
+
+.pst-assistant-quote-label {
+	font-size: 9px;
+	color: var(--text-faint);
+	margin-bottom: 2px;
+}

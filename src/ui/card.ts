@@ -373,7 +373,7 @@ function buildHeader(context: TranslationCardContext): {
 	spacer.className = 'pst-spacer';
 
 	const explainButton = context.onExplain
-		? createHeaderButton('sparkles', 'AI 讲解', context.onExplain)
+		? createHeaderButton('sparkles', '加入提问', context.onExplain)
 		: null;
 
 	const undoButton = context.onUndoAppend

@@ -234,7 +234,13 @@ export class AssistantService {
 
 		this.controller = new AbortController();
 		const signal = options.signal ?? this.controller.signal;
-		session.messages.push({ role: 'user', content: trimmed, ts: Date.now() });
+		session.messages.push({
+			role: 'user',
+			content: trimmed,
+			ts: Date.now(),
+			selection: context.selection.trim() || undefined,
+			page: context.page,
+		});
 		if (context.page) session.lastPage = context.page;
 		await this.store.saveSession(session);
 		this.notify();
