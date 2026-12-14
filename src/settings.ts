@@ -3,7 +3,7 @@ import type { SettingDefinition, SettingDefinitionItem, SettingGroupItem } from 
 
 import type PdfTranslatorPlugin from './main';
 import { ENGINE_OPTIONS, TARGET_LANGUAGES } from './types';
-import type { EngineId, GlossaryEntry } from './types';
+import type { AssistantModelSource, EngineId, GlossaryEntry } from './types';
 import { GlossaryImportModal } from './ui/glossary-modal';
 
 /** 插件设置页：引擎、Key、语言、术语表、缓存。 */
@@ -28,9 +28,9 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				heading: '翻译与引擎',
 				items: pick([
 					'翻译引擎',
-					'接口地址',
-					'模型',
-					'API 密钥',
+					'翻译接口地址',
+					'翻译模型',
+					'翻译 API 密钥',
 					'目标语言',
 					'流式输出',
 					'使用翻译缓存',
@@ -49,7 +49,16 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 			{
 				type: 'group',
 				heading: '阅读助手',
-				items: pick(['阅读助手', '打开 PDF 时建立索引', '上下文上限', '自动记忆']),
+				items: pick([
+					'阅读助手',
+					'助手模型来源',
+					'助手 API 地址',
+					'助手模型',
+					'助手 API 密钥',
+					'打开 PDF 时建立索引',
+					'上下文上限',
+					'自动记忆',
+				]),
 			},
 			{
 				type: 'group',
@@ -83,19 +92,19 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				},
 			},
 			{
-				name: '接口地址',
-				desc: 'OpenAI 兼容接口地址，例如 https://api.deepseek.com。',
+				name: '翻译接口地址',
+				desc: '翻译使用的 OpenAI 兼容接口地址，例如 https://api.deepseek.com 或 https://api.openai.com/v1。',
 				visible: () => this.plugin.settings.engine !== 'google',
 				render: (setting) => this.renderBaseUrl(setting),
 			},
 			{
-				name: '模型',
-				desc: '例如 deepseek-chat；也可以换成其他 OpenAI 兼容模型。',
+				name: '翻译模型',
+				desc: '翻译使用的模型，例如 deepseek-chat、gpt-4o-mini，或你所用服务的模型 ID。',
 				visible: () => this.plugin.settings.engine !== 'google',
 				render: (setting) => this.renderModel(setting),
 			},
 			{
-				name: 'API 密钥',
+				name: '翻译 API 密钥',
 				desc: this.plugin.hasSecretStorage()
 					? '保存在 Obsidian 密钥存储中，不写入插件数据文件。留空时「自动」模式会使用 Google。'
 					: '当前 Obsidian 版本不支持密钥存储，密钥会保存在插件数据文件中。',
@@ -192,12 +201,50 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 			},
 			{
 				name: '阅读助手',
-				desc: '在右侧边栏中针对当前论文提问；所有请求使用上面的 OpenAI 兼容配置。',
+				desc: '在右侧边栏中针对当前论文提问。翻译和阅读助手的模型可以分开配置：翻译可用 Google，助手可单独用 DeepSeek / OpenAI 等接口。',
 				control: {
 					type: 'toggle',
 					key: 'assistantEnabled',
 					defaultValue: true,
 				},
+			},
+			{
+				name: '助手模型来源',
+				desc: '跟随翻译：与翻译共用 API 地址、模型和密钥（翻译为 Google 时助手不可用）；独立配置：翻译和助手各用各的模型，适合「Google 翻译 + DeepSeek/OpenAI 讲解」。',
+				render: (setting) => {
+					setting.addDropdown((dropdown) => {
+						dropdown
+							.addOption('translation', '跟随翻译的 API 配置')
+							.addOption('custom', '独立配置（翻译 / 助手不同模型）')
+							.setValue(this.plugin.settings.assistantModelSource)
+							.onChange(async (value) => {
+								this.plugin.settings.assistantModelSource = value as AssistantModelSource;
+								if (value === 'custom') await this.prepareAssistantCustomConfig();
+								await this.plugin.saveSettings();
+								this.update();
+							});
+					});
+				},
+			},
+			{
+				name: '助手 API 地址',
+				desc: 'DeepSeek：https://api.deepseek.com；OpenAI：https://api.openai.com/v1；也可填写其他 OpenAI 兼容地址。',
+				visible: () => this.plugin.settings.assistantModelSource === 'custom',
+				render: (setting) => this.renderAssistantBaseUrl(setting),
+			},
+			{
+				name: '助手模型',
+				desc: '例如 deepseek-chat、gpt-4o-mini，或你所用服务的模型 ID。',
+				visible: () => this.plugin.settings.assistantModelSource === 'custom',
+				render: (setting) => this.renderAssistantModel(setting),
+			},
+			{
+				name: '助手 API 密钥',
+				desc: this.plugin.hasSecretStorage()
+					? '阅读助手专用密钥，保存在 Obsidian 密钥存储中，与翻译密钥分开；不会写入插件数据文件。'
+					: '当前 Obsidian 版本不支持密钥存储，助手密钥会保存在插件数据文件中。',
+				visible: () => this.plugin.settings.assistantModelSource === 'custom',
+				render: (setting) => this.renderAssistantApiKey(setting),
 			},
 			{
 				name: '打开 PDF 时建立索引',
@@ -281,8 +328,58 @@ export class PdfTranslatorSettingTab extends PluginSettingTab {
 				.setValue(this.plugin.settings.apiKey)
 				.onChange((value) => {
 					void this.plugin.updateApiKey(value);
+			});
+		});
+	}
+
+	private renderAssistantBaseUrl(setting: Setting): void {
+		setting.addText((text) =>
+			text
+				.setPlaceholder('https://api.deepseek.com')
+				.setValue(this.plugin.settings.assistantBaseUrl)
+				.onChange((value) => {
+					this.plugin.settings.assistantBaseUrl = value.trim();
+					this.plugin.scheduleSaveSettings();
+				}),
+		);
+	}
+
+	private renderAssistantModel(setting: Setting): void {
+		setting.addText((text) =>
+			text
+				.setPlaceholder('模型名称，例如 deepseek-chat')
+				.setValue(this.plugin.settings.assistantModel)
+				.onChange((value) => {
+					this.plugin.settings.assistantModel = value.trim();
+					this.plugin.scheduleSaveSettings();
+				}),
+		);
+	}
+
+	private renderAssistantApiKey(setting: Setting): void {
+		setting.addText((text) => {
+			text.inputEl.type = 'password';
+			text.inputEl.autocomplete = 'off';
+			text
+				.setPlaceholder('粘贴阅读助手专用 API 密钥')
+				.setValue(this.plugin.settings.assistantApiKey)
+				.onChange((value) => {
+					void this.plugin.updateAssistantApiKey(value);
 				});
 		});
+	}
+
+	/** 首次切换到独立配置时，用翻译的地址/模型和已有密钥作为起点，用户可再改。 */
+	private async prepareAssistantCustomConfig(): Promise<void> {
+		if (!this.plugin.settings.assistantBaseUrl.trim()) {
+			this.plugin.settings.assistantBaseUrl = this.plugin.settings.baseUrl.trim();
+		}
+		if (!this.plugin.settings.assistantModel.trim()) {
+			this.plugin.settings.assistantModel = this.plugin.settings.model.trim();
+		}
+		if (!this.plugin.settings.assistantApiKey.trim() && this.plugin.settings.apiKey.trim()) {
+			await this.plugin.updateAssistantApiKey(this.plugin.settings.apiKey);
+		}
 	}
 
 	private renderGlossaryItem(setting: Setting, entry: GlossaryEntry): void {

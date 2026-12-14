@@ -33,7 +33,7 @@ export function resolveEngine(settings: PdfTranslatorSettings): ResolvedEngine {
 	if (settings.engine === 'openai') {
 		if (!settings.apiKey.trim()) {
 			throw new Error(
-				'当前引擎为 DeepSeek，但还没有配置 API Key。请在「设置 → PDF 划词翻译」中填写 Key，或把引擎切换为「自动 / Google 免费翻译」。',
+				'当前翻译引擎为 OpenAI 兼容接口，但还没有配置 API Key。请在「设置 → PDF Scholar」中填写翻译 API 密钥，或把引擎切换为「自动 / Google 免费翻译」。',
 			);
 		}
 		return 'openai';
@@ -45,9 +45,20 @@ export function resolveEngine(settings: PdfTranslatorSettings): ResolvedEngine {
 export function previewEngineLabel(settings: PdfTranslatorSettings): string {
 	if (settings.engine === 'google') return 'Google 免费翻译';
 	if (settings.engine === 'openai') {
-		return settings.apiKey.trim() ? `DeepSeek · ${settings.model}` : 'DeepSeek（未配置 Key）';
+		return settings.apiKey.trim() ? openAiLabel(settings) : 'OpenAI 兼容 API（未配置 Key）';
 	}
-	return settings.apiKey.trim() ? `DeepSeek · ${settings.model}` : 'Google 免费翻译';
+	return settings.apiKey.trim() ? openAiLabel(settings) : 'Google 免费翻译';
+}
+
+function providerLabel(settings: PdfTranslatorSettings): string {
+	const baseUrl = settings.baseUrl.toLowerCase();
+	if (baseUrl.includes('deepseek')) return 'DeepSeek';
+	if (baseUrl.includes('openai.com')) return 'OpenAI';
+	return 'API';
+}
+
+function openAiLabel(settings: PdfTranslatorSettings): string {
+	return `${providerLabel(settings)} · ${settings.model}`;
 }
 
 /** 翻译一段文本（不含缓存与 UI 逻辑）。 */
@@ -117,7 +128,7 @@ async function translateWithOpenAiRequest(
 
 	return {
 		text: content,
-		engineLabel: `DeepSeek · ${settings.model}`,
+		engineLabel: openAiLabel(settings),
 		engineId: 'openai',
 	};
 }
@@ -188,7 +199,7 @@ async function translateWithOpenAiStream(
 
 	return {
 		text: result,
-		engineLabel: `DeepSeek · ${settings.model}`,
+		engineLabel: openAiLabel(settings),
 		engineId: 'openai',
 	};
 }

@@ -1,5 +1,6 @@
 import type { PdfTranslatorSettings } from '../types';
-import { chatCompletion, hasAssistantModel } from './llm';
+import { chatCompletion } from './llm';
+import { assistantModelName, hasAssistantModel } from './model-config';
 import type { PaperIndex, PaperSection, PaperSummary } from './types';
 
 export interface SummaryResult {
@@ -125,7 +126,7 @@ ${text}`;
 		return {
 			summary: fallbackSummary(index),
 			sectionSummaries: new Map(),
-			model: settings.model,
+			model: assistantModelName(settings),
 		};
 	}
 
@@ -151,7 +152,7 @@ ${text}`;
 	}
 
 	applySectionSummaries(index.sections, sectionSummaries);
-	return { summary, sectionSummaries, model: settings.model };
+	return { summary, sectionSummaries, model: assistantModelName(settings) };
 }
 
 function applySectionSummaries(sections: PaperSection[], summaries: Map<string, string[]>): void {

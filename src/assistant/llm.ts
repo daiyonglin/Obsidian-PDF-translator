@@ -1,6 +1,8 @@
 import { requestUrl } from 'obsidian';
 
 import type { PdfTranslatorSettings } from '../types';
+import type { AssistantModelConfig } from './model-config';
+import { assistantModelConfig, assistantModelError } from './model-config';
 
 export type LlmRole = 'system' | 'user' | 'assistant';
 
@@ -18,24 +20,20 @@ export interface LlmOptions {
 
 const REQUEST_TIMEOUT_MS = 120_000;
 
-export function hasAssistantModel(settings: PdfTranslatorSettings): boolean {
-	return !!settings.apiKey.trim() && settings.engine !== 'google';
+function endpoint(config: AssistantModelConfig): string {
+	return `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
 }
 
-function endpoint(settings: PdfTranslatorSettings): string {
-	return `${settings.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-}
-
-function headers(settings: PdfTranslatorSettings): Record<string, string> {
+function headers(config: AssistantModelConfig): Record<string, string> {
 	return {
 		'Content-Type': 'application/json',
-		Authorization: `Bearer ${settings.apiKey.trim()}`,
+		Authorization: `Bearer ${config.apiKey.trim()}`,
 	};
 }
 
-function body(settings: PdfTranslatorSettings, messages: LlmMessage[], options: LlmOptions, stream: boolean): string {
+function body(config: AssistantModelConfig, messages: LlmMessage[], options: LlmOptions, stream: boolean): string {
 	return JSON.stringify({
-		model: settings.model,
+		model: config.model,
 		temperature: options.temperature ?? 0.2,
 		max_tokens: options.maxTokens ?? 2000,
 		stream,
@@ -49,32 +47,31 @@ export async function chatCompletion(
 	messages: LlmMessage[],
 	options: LlmOptions = {},
 ): Promise<string> {
-	if (!hasAssistantModel(settings)) {
-		throw new Error('阅读助手需要 OpenAI 兼容的 API Key，请先在设置中配置。');
-	}
+	const config = assistantModelConfig(settings);
+	if (!config) throw new Error(assistantModelError(settings));
 	if (settings.streaming && options.onChunk) {
 		try {
-			return await streamCompletion(settings, messages, options);
+			return await streamCompletion(config, messages, options);
 		} catch (error) {
 			if (isAbortError(error) || options.signal?.aborted) throw error;
 			if (!(error instanceof TypeError)) throw error;
 		}
 	}
-	return requestCompletion(settings, messages, options);
+	return requestCompletion(config, messages, options);
 }
 
 async function requestCompletion(
-	settings: PdfTranslatorSettings,
+	config: AssistantModelConfig,
 	messages: LlmMessage[],
 	options: LlmOptions,
 ): Promise<string> {
 	const response = await withTimeout(
 		requestUrl({
-			url: endpoint(settings),
+			url: endpoint(config),
 			method: 'POST',
 			contentType: 'application/json',
-			headers: headers(settings),
-			body: body(settings, messages, options, false),
+			headers: headers(config),
+			body: body(config, messages, options, false),
 			throw: false,
 		}),
 		options.signal,
@@ -90,24 +87,24 @@ async function requestCompletion(
 }
 
 async function streamCompletion(
-	settings: PdfTranslatorSettings,
+	config: AssistantModelConfig,
 	messages: LlmMessage[],
 	options: LlmOptions,
 ): Promise<string> {
 	const net = getElectronNet();
 	if (net) {
 		try {
-			return await streamWithElectronNet(net, settings, messages, options);
+			return await streamWithElectronNet(net, config, messages, options);
 		} catch (error) {
 			if (isAbortError(error) || options.signal?.aborted) throw error;
 			if (error instanceof Error && error.name === 'HttpStatusError') throw error;
 			// Electron net 不可用时继续尝试 renderer fetch。
 		}
 	}
-	const response = await window.fetch(endpoint(settings), {
+	const response = await window.fetch(endpoint(config), {
 		method: 'POST',
-		headers: headers(settings),
-		body: body(settings, messages, options, true),
+		headers: headers(config),
+		body: body(config, messages, options, true),
 		signal: options.signal,
 	});
 	if (!response.ok) {
@@ -180,13 +177,13 @@ function getElectronNet(): ElectronNetLike | null {
 /** Electron renderer 的 fetch 受 CORS 限制；桌面端用 remote.net 获得真正的流式响应。 */
 function streamWithElectronNet(
 	net: ElectronNetLike,
-	settings: PdfTranslatorSettings,
+	config: AssistantModelConfig,
 	messages: LlmMessage[],
 	options: LlmOptions,
 ): Promise<string> {
 	return new Promise<string>((resolve, reject) => {
-		const request = net.request({ method: 'POST', url: endpoint(settings) });
-		for (const [name, value] of Object.entries(headers(settings))) {
+		const request = net.request({ method: 'POST', url: endpoint(config) });
+		for (const [name, value] of Object.entries(headers(config))) {
 			request.setHeader(name, value);
 		}
 		let buffer = '';
@@ -258,7 +255,7 @@ function streamWithElectronNet(
 			response.on('error', (error) => finish(error));
 		});
 		request.on('error', (error) => finish(error));
-		request.write(body(settings, messages, options, true));
+		request.write(body(config, messages, options, true));
 		request.end();
 	});
 }

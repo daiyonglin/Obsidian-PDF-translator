@@ -3,8 +3,9 @@ import type { App, TFile, View } from 'obsidian';
 import type { PdfTranslatorSettings } from '../types';
 import { buildChatContext, inputBudget } from './context';
 import { buildPaperIndex, estimateTokens, INDEX_VERSION, paperIdFor } from './indexer';
-import { chatCompletion, hasAssistantModel } from './llm';
+import { chatCompletion } from './llm';
 import { extractPages, extractMemories } from './memory';
+import { assistantModelError, hasAssistantModel } from './model-config';
 import { getActivePdfView, getPdfDocument, getPdfViewFile, waitForPdfDocument } from './pdf-source';
 import { expandQuery, searchChunks } from './retrieval';
 import { AssistantStore } from './store';
@@ -229,7 +230,7 @@ export class AssistantService {
 		if (!index || !session) throw new Error('请先打开一篇 PDF，等待论文索引完成。');
 		const settings = this.getSettings();
 		if (!hasAssistantModel(settings)) {
-			throw new Error('阅读助手需要 OpenAI 兼容的 API Key，请先在设置中配置。');
+			throw new Error(assistantModelError(settings));
 		}
 
 		this.controller = new AbortController();
@@ -350,7 +351,7 @@ export class AssistantService {
 	async summarizeForNote(question: string, answer: string): Promise<string> {
 		const settings = this.getSettings();
 		if (!hasAssistantModel(settings)) {
-			throw new Error('阅读助手需要 OpenAI 兼容的 API Key。');
+			throw new Error(assistantModelError(settings));
 		}
 		const prompt = `请把下面的论文问答压缩成适合写入阅读笔记的精简总结。
 

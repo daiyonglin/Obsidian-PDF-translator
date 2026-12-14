@@ -1,5 +1,8 @@
-/** 翻译引擎。auto：有 Key 时用 DeepSeek，否则用 Google。 */
+/** 翻译引擎。auto：有 Key 时用 OpenAI 兼容接口，否则用 Google。 */
 export type EngineId = 'auto' | 'openai' | 'google';
+
+/** 阅读助手模型来源：跟随翻译配置，或使用助手独立配置。 */
+export type AssistantModelSource = 'translation' | 'custom';
 
 /** 插件设置。`apiKey` 只保留在内存/SecretStorage 中，不写入 data.json。 */
 export interface PdfTranslatorSettings {
@@ -21,6 +24,14 @@ export interface PdfTranslatorSettings {
 	glossary: GlossaryEntry[];
 	/** 是否启用右侧阅读助手。 */
 	assistantEnabled: boolean;
+	/** 阅读助手模型来源：translation 跟随翻译；custom 使用独立接口/模型/密钥。 */
+	assistantModelSource: AssistantModelSource;
+	/** 阅读助手独立接口地址（assistantModelSource = custom 时使用）。 */
+	assistantBaseUrl: string;
+	/** 阅读助手独立模型名（assistantModelSource = custom 时使用）。 */
+	assistantModel: string;
+	/** 阅读助手独立 API 密钥（运行时值，独立 SecretStorage 条目）。 */
+	assistantApiKey: string;
 	/** 打开 PDF 时是否在后台建立论文索引。 */
 	assistantAutoIndex: boolean;
 	/** 阅读助手单次请求的上下文上限（token）。 */
@@ -45,6 +56,10 @@ export const DEFAULT_SETTINGS: PdfTranslatorSettings = {
 	streaming: true,
 	glossary: [],
 	assistantEnabled: true,
+	assistantModelSource: 'translation',
+	assistantBaseUrl: '',
+	assistantModel: '',
+	assistantApiKey: '',
 	assistantAutoIndex: true,
 	assistantContextTokens: 96_000,
 	assistantAutoMemory: 'auto',
@@ -52,8 +67,8 @@ export const DEFAULT_SETTINGS: PdfTranslatorSettings = {
 
 /** 设置页展示的引擎选项；新增引擎时在此追加。 */
 export const ENGINE_OPTIONS: ReadonlyArray<{ id: EngineId; label: string; description: string }> = [
-	{ id: 'auto', label: '自动', description: '有 API Key 时用 DeepSeek，否则用 Google 免费翻译' },
-	{ id: 'openai', label: 'DeepSeek（OpenAI 兼容）', description: '使用下面配置的接口地址与模型' },
+	{ id: 'auto', label: '自动', description: '有 API Key 时用 OpenAI 兼容接口，否则用 Google 免费翻译' },
+	{ id: 'openai', label: 'OpenAI 兼容 API（DeepSeek / OpenAI 等）', description: '使用下面配置的翻译接口地址与模型' },
 	{ id: 'google', label: 'Google 免费翻译', description: '无需 Key，非官方接口，可能限流' },
 ];
 

@@ -22,6 +22,7 @@ import { joinFragments } from './utils/text';
 
 const SELECTION_DEBOUNCE_MS = 80;
 const SECRET_ID = 'pst-deepseek-api-key';
+const ASSISTANT_SECRET_ID = 'pst-assistant-api-key';
 
 interface AppendState {
 	card: TranslationCard;
@@ -159,6 +160,7 @@ export default class PdfTranslatorPlugin extends Plugin {
 		if (!Array.isArray(this.settings.glossary)) this.settings.glossary = [];
 
 		const legacyKey = this.settings.apiKey?.trim() ?? '';
+		const legacyAssistantKey = this.settings.assistantApiKey?.trim() ?? '';
 		if (this.hasSecretStorage()) {
 			let secret = this.readSecret();
 			if (!secret && legacyKey) {
@@ -166,16 +168,25 @@ export default class PdfTranslatorPlugin extends Plugin {
 				secret = legacyKey;
 			}
 			this.settings.apiKey = secret;
+			let assistantSecret = this.readSecret(ASSISTANT_SECRET_ID);
+			if (!assistantSecret && legacyAssistantKey) {
+				this.writeSecret(legacyAssistantKey, ASSISTANT_SECRET_ID);
+				assistantSecret = legacyAssistantKey;
+			}
+			this.settings.assistantApiKey = assistantSecret;
 		} else {
 			this.settings.apiKey = legacyKey;
+			this.settings.assistantApiKey = legacyAssistantKey;
 		}
 	}
 
 	async saveSettings(): Promise<void> {
 		// 有 SecretStorage 时，data.json 中永远不保存 Key。
+		const maskKeys = this.hasSecretStorage();
 		const data = {
 			...this.settings,
-			apiKey: this.hasSecretStorage() ? '' : this.settings.apiKey,
+			apiKey: maskKeys ? '' : this.settings.apiKey,
+			assistantApiKey: maskKeys ? '' : this.settings.assistantApiKey,
 		};
 		await this.saveData(data);
 	}
@@ -192,6 +203,14 @@ export default class PdfTranslatorPlugin extends Plugin {
 	async updateApiKey(value: string): Promise<void> {
 		this.settings.apiKey = value.trim();
 		if (this.hasSecretStorage()) this.writeSecret(this.settings.apiKey);
+		await this.saveSettings();
+	}
+
+	async updateAssistantApiKey(value: string): Promise<void> {
+		this.settings.assistantApiKey = value.trim();
+		if (this.hasSecretStorage()) {
+			this.writeSecret(this.settings.assistantApiKey, ASSISTANT_SECRET_ID);
+		}
 		await this.saveSettings();
 	}
 
@@ -222,18 +241,18 @@ export default class PdfTranslatorPlugin extends Plugin {
 		);
 	}
 
-	private readSecret(): string {
+	private readSecret(id: string = SECRET_ID): string {
 		try {
-			return this.app.secretStorage.getSecret(SECRET_ID) ?? '';
+			return this.app.secretStorage.getSecret(id) ?? '';
 		} catch (error) {
 			logError('read secret failed', error);
 			return '';
 		}
 	}
 
-	private writeSecret(value: string): void {
+	private writeSecret(value: string, id: string = SECRET_ID): void {
 		try {
-			this.app.secretStorage.setSecret(SECRET_ID, value);
+			this.app.secretStorage.setSecret(id, value);
 		} catch (error) {
 			logError('write secret failed', error);
 		}

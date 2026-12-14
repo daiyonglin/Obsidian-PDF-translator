@@ -55,7 +55,8 @@ PDF Scholar works directly on Obsidian's PDF text layer:
 | **Save to notes** | Save translations or AI answers with a page link such as `[[paper.pdf#page=3]]`; AI answers offer a concise “question + summary” insert so full answers are not pasted by default. |
 | **Translation history** | Searchable sidebar: copy, insert into a note, delete. |
 | **Glossary** | Add, edit, search and delete term pairs; paste import or file import from `.txt`, `.csv`, `.json`; export to the clipboard. Terms are injected into the prompt and the cache key. |
-| **Engines** | DeepSeek or any OpenAI-compatible endpoint, with Google free translation as a no-key fallback. |
+| **Engines** | DeepSeek, OpenAI or any OpenAI-compatible endpoint, with Google free translation as a no-key fallback. |
+| **Independent models** | Translation and the reading assistant can use different models. For example: Google for translation, DeepSeek or ChatGPT for the assistant. Configure it under **Reading assistant → Assistant model source**. |
 | **Streaming and cache** | Streamed output when supported; repeated requests are served from a local cache. |
 | **No default hotkey** | Nothing conflicts with your existing shortcuts; bind the translate command yourself if you want one. |
 | **Private by design** | No telemetry, no vault upload. Only the text you explicitly translate is sent to the provider. |
@@ -64,7 +65,7 @@ PDF Scholar works directly on Obsidian's PDF text layer:
 
 - **Obsidian 1.13.1+** (desktop recommended; mobile is not officially tested).
 - A PDF with a **real text layer** — scanned/image-only PDFs are not supported and the plugin will tell you.
-- Optional: an API key for DeepSeek or an OpenAI-compatible service. Without a key, the Google fallback is used.
+- Optional: an API key for DeepSeek, OpenAI or another OpenAI-compatible service. Without a key, translation falls back to Google. The assistant can reuse the translation API or use its own API address, model and key.
 
 ### Installation
 
@@ -78,7 +79,7 @@ The community listing is here: <https://community.obsidian.md/plugins/pdf-transl
 
 #### Manual installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.3).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.4).
 2. Copy them into `<Vault>/.obsidian/plugins/pdf-translator/`.
 3. Restart Obsidian (or reload the vault), then enable **PDF Scholar** in **Settings → Community plugins**.
 
@@ -128,7 +129,7 @@ The **阅读助手** sidebar indexes the current PDF once (pages, sections, abst
 
 ![AI reading assistant](docs/images/assistant.png)
 
-The assistant uses the same OpenAI-compatible endpoint/model configured for translation. Indexing and answers are sent only when you open the assistant or ask a question; memory files stay in the plugin data directory.
+Translation and the assistant are configured independently. In **Settings → PDF Scholar → 阅读助手 → 助手模型来源**, choose **跟随翻译的 API 配置** to share the translation API, or **独立配置** to give the assistant its own API address, model and key — for example, translate with Google while the assistant uses DeepSeek or ChatGPT. The assistant key is stored in a separate SecretStorage entry. Indexing and answers are sent only when you open the assistant or ask a question; memory files stay in the plugin data directory.
 
 
 
@@ -215,19 +216,23 @@ beam search	束搜索
 
 - The API key is stored in Obsidian's **SecretStorage**, never written to the plugin's `data.json`.
 - Streaming uses the provider's streamed response; if the endpoint does not support it or is blocked, the plugin falls back to a single response.
-- DeepSeek-compatible providers (DeepSeek, SiliconFlow, Moonshot, local gateways, etc.) work as long as they expose an OpenAI-compatible chat completions endpoint.
+- OpenAI-compatible providers (DeepSeek, OpenAI, SiliconFlow, Moonshot, local gateways, etc.) work as long as they expose a chat completions endpoint. The assistant can point at a different provider/model than translation.
 
 ### Settings reference
+
+![Independent translation and assistant model settings](docs/images/settings.png)
 
 | Setting | Description |
 |---|---|
 | Translation engine | Auto / OpenAI-compatible / Google free |
-| Base URL | OpenAI-compatible endpoint, e.g. `https://api.deepseek.com` |
-| Model | Model name, e.g. `deepseek-chat` |
-| API key | Stored in SecretStorage; leave empty to use Google fallback in Auto mode |
+| Translation base URL | OpenAI-compatible endpoint, e.g. `https://api.deepseek.com` or `https://api.openai.com/v1` |
+| Translation model | Model name, e.g. `deepseek-chat` or `gpt-4o-mini` |
+| Translation API key | Stored in SecretStorage; leave empty to use the Google fallback in Auto mode |
 | Target language | 简体中文 / 繁體中文 / English / 日本語 |
 | Glossary | Term pairs; search, paste/file import, export |
 | Reading assistant | Enable the right-sidebar assistant; index on opening a PDF |
+| Assistant model source | Follow translation API, or custom independent model configuration |
+| Assistant API URL / model / key | Used when the source is Custom; the key has its own SecretStorage entry |
 | Context limit | Maximum tokens per assistant request; larger budgets preserve more of the conversation |
 | Auto memory | Auto-extract and review / review first / off |
 | Streaming | Stream translated text when supported |
@@ -304,7 +309,8 @@ PDF Scholar 直接工作在 Obsidian 的 PDF 文本层上：
 | **记入笔记** | 保存译文或 AI 回答，并带 `[[论文.pdf#page=3]]` 页码链接；AI 回答提供「问题 + 精简总结」插入，不默认粘贴全文。 |
 | **译文历史** | 侧边栏搜索、复制、记入笔记、删除。 |
 | **术语表** | 增删改查、搜索；支持粘贴导入，或从 `.txt` / `.csv` / `.json` 文件导入；可导出到剪贴板。术语会注入提示词并参与缓存键。 |
-| **多引擎** | DeepSeek 或任意 OpenAI 兼容接口；无 Key 时可用 Google 免费翻译兜底。 |
+| **多引擎** | DeepSeek、OpenAI 或任意 OpenAI 兼容接口；无 Key 时可用 Google 免费翻译兜底。 |
+| **模型解耦** | 翻译与阅读助手可使用不同模型，例如「Google 翻译 + DeepSeek / ChatGPT 阅读助手」；在设置 → 阅读助手 → 助手模型来源中独立配置。 |
 | **流式输出与缓存** | 翻译与 AI 回答支持流式显示；相同翻译请求命中本地缓存。 |
 | **不占用默认快捷键** | 避免与现有快捷键冲突；需要时自行绑定。 |
 | **隐私优先** | 无遥测、不上传笔记；只发送你主动翻译或提问的相关内容。 |
@@ -313,7 +319,7 @@ PDF Scholar 直接工作在 Obsidian 的 PDF 文本层上：
 
 - **Obsidian 1.13.1+**（建议桌面端；移动端未正式测试）。
 - PDF 需要有**真实文本层**；扫描版/纯图片 PDF 不支持，插件会提示。
-- 可选：DeepSeek 或 OpenAI 兼容服务的 API Key；不填则使用 Google 免费翻译。
+- 可选：DeepSeek、OpenAI 或其他 OpenAI 兼容服务的 API Key；不填时翻译使用 Google 免费翻译。阅读助手可沿用翻译的 API，也可独立配置 API 地址、模型和密钥。
 
 ### 安装
 
@@ -327,7 +333,7 @@ PDF Scholar 直接工作在 Obsidian 的 PDF 文本层上：
 
 #### 手动安装
 
-1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.3)下载 `main.js`、`manifest.json`、`styles.css`；
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.4)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用。
 
@@ -377,7 +383,7 @@ npm run build
 
 ![AI 阅读助手](docs/images/assistant.png)
 
-助手复用翻译使用的 OpenAI 兼容接口和模型；只在打开助手或提问时发送请求，记忆文件保存在插件数据目录。
+翻译和阅读助手的模型可以分开配置。在 **设置 → PDF Scholar → 阅读助手 → 助手模型来源** 中选择「跟随翻译的 API 配置」，或选择「独立配置」并为助手单独填写 API 地址、模型和密钥——例如翻译用 Google 免费翻译，助手用 DeepSeek 或 ChatGPT。助手密钥保存在独立的 SecretStorage 条目中；只在打开助手或提问时发送请求，记忆文件保存在插件数据目录。
 
 #### 拼接被截断的选区
 
@@ -467,12 +473,14 @@ beam search	束搜索
 | 设置 | 说明 |
 |---|---|
 | 翻译引擎 | 自动 / OpenAI 兼容 / Google 免费 |
-| 接口地址 | OpenAI 兼容接口，例如 `https://api.deepseek.com` |
-| 模型 | 模型名称，例如 `deepseek-chat` |
-| API 密钥 | 保存在 SecretStorage；自动模式下留空则使用 Google |
+| 翻译接口地址 | OpenAI 兼容接口，例如 `https://api.deepseek.com` 或 `https://api.openai.com/v1` |
+| 翻译模型 | 模型名称，例如 `deepseek-chat` 或 `gpt-4o-mini` |
+| 翻译 API 密钥 | 保存在 SecretStorage；自动模式下留空则使用 Google |
 | 目标语言 | 简体中文 / 繁體中文 / English / 日本語 |
 | 术语表 | 术语对；搜索、粘贴导入、文件导入、导出 |
 | 阅读助手 | 是否启用右侧助手；打开 PDF 时建立索引 |
+| 助手模型来源 | 跟随翻译的 API 配置，或独立配置 |
+| 助手 API 地址 / 模型 / 密钥 | 独立配置时使用；助手密钥保存在独立的 SecretStorage 条目 |
 | 上下文上限 | 单次助手请求的最大 token；越大越不容易忘记较早问答 |
 | 自动记忆 | 自动提取并审阅 / 先审阅 / 关闭 |
 | 流式输出 | 支持时逐字显示译文 |
