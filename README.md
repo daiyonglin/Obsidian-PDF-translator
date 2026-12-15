@@ -79,7 +79,7 @@ The community listing is here: <https://community.obsidian.md/plugins/pdf-transl
 
 #### Manual installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.4).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.5).
 2. Copy them into `<Vault>/.obsidian/plugins/pdf-translator/`.
 3. Restart Obsidian (or reload the vault), then enable **PDF Scholar** in **Settings → Community plugins**.
 
@@ -124,6 +124,7 @@ The **阅读助手** sidebar indexes the current PDF once (pages, sections, abst
 - Answers stream as they are generated (desktop uses Electron's network stack to bypass browser CORS; other platforms fall back to a single response).
 - Follow-up questions keep the same paper context; answers show page citations such as `[p.3]`.
 - Use **总结并插入** to generate a concise question-plus-summary note with one extra model call; use **复制全文** if you want the complete answer.
+- Formulas use Obsidian's MathJax renderer. LaTeX delimiters such as `\( ... \)` and `\[ ... \]` are normalized to `$ ... $` and `$$ ... $$` before an answer or note summary is rendered/inserted, so formulas stay readable in Markdown notes.
 - Use the brain icon to review automatically extracted memories.
 - Long conversations keep a compact digest of earlier questions, so early questions are not forgotten even when recent turns are trimmed.
 
@@ -333,7 +334,7 @@ PDF Scholar 直接工作在 Obsidian 的 PDF 文本层上：
 
 #### 手动安装
 
-1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.4)下载 `main.js`、`manifest.json`、`styles.css`；
+1. 从[最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.5)下载 `main.js`、`manifest.json`、`styles.css`；
 2. 放到 `<仓库>/.obsidian/plugins/pdf-translator/`；
 3. 重启 Obsidian（或重新加载仓库），在 **设置 → 第三方插件** 中启用。
 
@@ -378,6 +379,7 @@ npm run build
 - 回答流式生成（桌面端通过 Electron 网络栈绕过浏览器 CORS；其他平台回退为一次性返回）；
 - 多轮追问共享同一篇论文的上下文，回答带 `[p.3]` 页码引用；
 - 点「总结并插入」会额外调用一次模型生成「问题 + 精简总结」再写入笔记；想看完整内容可点「复制全文」；
+- 公式统一使用 Obsidian 的 MathJax 渲染；模型输出的 `\( ... \)`、`\[ ... \]` 会在渲染/插入前自动转换为 `$ ... $`、`$$ ... $$`，避免笔记中出现原始 LaTeX；
 - 点标题栏的 brain 图标审阅自动提取的记忆；
 - 较长对话会保留早期问答的压缩摘要，避免多轮之后忘记最开始的问题。
 

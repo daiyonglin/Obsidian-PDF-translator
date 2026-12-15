@@ -848,3 +848,26 @@
 	background: var(--background-secondary);
 	border-bottom: none;
 }
+
+/* 阅读助手：数学公式可读性 */
+.pst-assistant-message-body {
+	font-size: 13.5px;
+	line-height: 1.7;
+}
+
+.pst-assistant-message-body mjx-container,
+.pst-assistant-message-body .MathJax,
+.pst-assistant-message-body math {
+	font-size: 1.2em !important;
+}
+
+.pst-assistant-message-body mjx-container[display="true"] {
+	margin: 0.6em 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.pst-assistant-message-body mjx-container[display="true"] > svg {
+	max-width: 100%;
+	height: auto;
+}

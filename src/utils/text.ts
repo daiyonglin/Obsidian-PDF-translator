@@ -24,3 +24,20 @@ export function joinFragments(fragments: string[]): string {
 	}
 	return text;
 }
+
+/**
+ * 把模型常用的 LaTeX 定界符 `\(...\)` / `\[...\]` 统一成 Obsidian MathJax 支持的
+ * `$...$` / `$$...$$`。
+ *
+ * Obsidian 的 Markdown 渲染器不会把 `\(...\)` 识别为行内公式；在 callout 里还会被
+ * 当作转义括号，导致公式以原始 LaTeX 文本显示。笔记插入和助手渲染前都先归一化。
+ */
+export function normalizeMathDelimiters(text: string): string {
+	if (!text.includes('\\(') && !text.includes('\\[')) return text;
+	const display = text.replace(/\\\[([\s\S]*?)\\\]/g, (_match, body: string) => {
+		return `$$${body.trim()}$$`;
+	});
+	return display.replace(/\\\(([\s\S]*?)\\\)/g, (_match, body: string) => {
+		return `$${body.trim()}$`;
+	});
+}

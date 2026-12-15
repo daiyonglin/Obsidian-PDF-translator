@@ -9,6 +9,7 @@ import {
 import type { App } from 'obsidian';
 
 import type PdfTranslatorPlugin from '../main';
+import { normalizeMathDelimiters } from '../utils/text';
 import { getActivePdfView, getPdfCurrentPage } from './pdf-source';
 import type { AssistantService } from './service';
 import type { AssistantContext, AssistantProgress, ChatMessage, MemoryItem } from './types';
@@ -301,7 +302,7 @@ export class AssistantView extends ItemView {
 	private async renderMarkdown(el: HTMLElement, text: string): Promise<void> {
 		el.empty();
 		try {
-			await MarkdownRenderer.render(this.app, text, el, '', this);
+			await MarkdownRenderer.render(this.app, normalizeMathDelimiters(text), el, '', this);
 		} catch {
 			el.setText(text);
 		}
@@ -498,5 +499,3 @@ class AssistantMemoryModal extends Modal {
 		this.contentEl.empty();
 	}
 }
-
-

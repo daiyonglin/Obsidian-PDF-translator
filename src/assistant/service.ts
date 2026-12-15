@@ -10,6 +10,7 @@ import { getActivePdfView, getPdfDocument, getPdfViewFile, waitForPdfDocument } 
 import { expandQuery, searchChunks } from './retrieval';
 import { AssistantStore } from './store';
 import { summarizePaper } from './summarizer';
+import { normalizeMathDelimiters } from '../utils/text';
 import type {
 	AssistantAnswer,
 	AssistantContext,
@@ -365,8 +366,9 @@ ${answer.slice(0, 12_000)}
 1. 用中文，保留关键结论、公式/符号和必要条件；
 2. 3-6 个要点，总长度 200-500 字；
 3. 保留回答中的页码引用（如 p.3），不要编造；
-4. 不要开头问候，不要重复问题；直接输出可粘贴的 Markdown 总结。`;
-		return chatCompletion(
+4. 数学公式必须使用 Obsidian MathJax 的定界符：行内用 $...$，独立公式用 $$...$$；不要使用 \\(...\\) 或 \\[...\\]；
+5. 不要开头问候，不要重复问题；直接输出可粘贴的 Markdown 总结。`;
+		const summary = await chatCompletion(
 			settings,
 			[
 				{ role: 'system', content: '你负责把论文问答压缩成可追溯的阅读笔记总结。' },
@@ -374,6 +376,7 @@ ${answer.slice(0, 12_000)}
 			],
 			{ temperature: 0.2, maxTokens: 2500 },
 		);
+		return normalizeMathDelimiters(summary);
 	}
 
 	cancel(): void {

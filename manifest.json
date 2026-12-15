@@ -1,7 +1,7 @@
 {
 	"id": "pdf-translator",
 	"name": "PDF Scholar",
-	"version": "0.2.4",
+	"version": "0.2.5",
 	"minAppVersion": "1.13.1",
 	"description": "Translate, ask and understand PDF papers while you read.",
 	"author": "daiyonglin",
