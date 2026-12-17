@@ -41,3 +41,11 @@ export function normalizeMathDelimiters(text: string): string {
 		return `$${body.trim()}$`;
 	});
 }
+
+/** 是否包含值得交给 Markdown/MathJax 渲染的公式定界符。 */
+export function containsMathDelimiters(text: string): boolean {
+	if (!text) return false;
+	return /\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(^|[^\\$])\$(?!\$)[^\n$]+?\$(?!\$)/m.test(
+		text,
+	);
+}

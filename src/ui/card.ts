@@ -1,5 +1,7 @@
 import { setIcon } from 'obsidian';
 
+import { containsMathDelimiters, normalizeMathDelimiters } from '../utils/text';
+
 const VIEWPORT_MARGIN = 12;
 const GAP = 10;
 const CARD_WIDTH = 420;
@@ -20,6 +22,8 @@ export interface TranslationCardContext {
 	onUndoAppend?: () => void;
 	/** 关闭卡片。 */
 	onClose?: () => void;
+	/** 使用 Obsidian Markdown/MathJax 渲染含公式的原文或译文。 */
+	renderMarkdown?: (el: HTMLElement, markdown: string) => Promise<void> | void;
 }
 
 interface SetTranslationOptions {
@@ -141,6 +145,7 @@ export class TranslationCard {
 		this.el = el;
 		this.translationEl = translation;
 		this.sourceEl = source;
+		void this.renderContent(source, context.original);
 		positionCard(el, anchor);
 	}
 
@@ -155,6 +160,7 @@ export class TranslationCard {
 			this.pendingChunk = null;
 			if (value === null) return;
 			this.translationEl.classList.remove('pst-loading');
+			this.translationEl.classList.remove('is-math-rendered');
 			this.translationEl.classList.add('pst-streaming');
 			this.translationEl.textContent = value;
 		});
@@ -163,11 +169,11 @@ export class TranslationCard {
 	setTranslation(text: string, options?: SetTranslationOptions): void {
 		this.cancelChunkFrame();
 		this.translationEl.classList.remove('pst-streaming');
-		this.currentTranslation = text;
+		this.currentTranslation = normalizeMathDelimiters(text);
 		if (options?.engineLabel) this.currentEngineLabel = options.engineLabel;
 
 		this.translationEl.classList.remove('pst-loading', 'pst-error');
-		this.translationEl.textContent = text;
+		void this.renderContent(this.translationEl, text);
 		this.copyButton.disabled = false;
 		if (this.insertButton) this.insertButton.disabled = false;
 		if (this.appendButton) {
@@ -183,6 +189,7 @@ export class TranslationCard {
 	setLoading(): void {
 		this.currentTranslation = '';
 		this.translationEl.className = 'pst-translation pst-loading';
+		this.translationEl.classList.remove('is-math-rendered');
 		this.translationEl.textContent = '翻译中…';
 		this.copyButton.disabled = true;
 		if (this.insertButton) this.insertButton.disabled = true;
@@ -197,6 +204,7 @@ export class TranslationCard {
 		this.cancelChunkFrame();
 		this.currentTranslation = '';
 		this.translationEl.classList.remove('pst-loading');
+		this.translationEl.classList.remove('is-math-rendered');
 		this.translationEl.classList.add('pst-error');
 		this.translationEl.textContent = message;
 		this.copyButton.disabled = true;
@@ -208,8 +216,29 @@ export class TranslationCard {
 	/** 更新合并后的原文（追加选区用）。 */
 	setOriginal(text: string): void {
 		this.originalText = text;
-		this.sourceEl.textContent = text;
+		void this.renderContent(this.sourceEl, text);
 		this.updateMeta(false);
+	}
+
+	/**
+	 * 仅在出现公式时改用 Obsidian 的 Markdown/MathJax 渲染；普通译文继续用纯文本，
+	 * 避免把模型输出里的普通符号误当成 Markdown。
+	 */
+	private async renderContent(el: HTMLElement, text: string): Promise<void> {
+		const normalized = normalizeMathDelimiters(text);
+		if (!this.context.renderMarkdown || !containsMathDelimiters(normalized)) {
+			el.classList.remove('is-math-rendered');
+			el.textContent = normalized;
+			return;
+		}
+		el.classList.add('is-math-rendered');
+		el.textContent = '';
+		try {
+			await this.context.renderMarkdown(el, normalized);
+		} catch {
+			el.classList.remove('is-math-rendered');
+			el.textContent = normalized;
+		}
 	}
 
 	/** 显示「合并了 N 段」。 */

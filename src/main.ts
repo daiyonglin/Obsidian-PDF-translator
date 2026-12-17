@@ -1,4 +1,12 @@
-import { addIcon, MarkdownView, Notice, Plugin, TFile } from 'obsidian';
+import {
+	Component,
+	addIcon,
+	MarkdownRenderer,
+	MarkdownView,
+	Notice,
+	Plugin,
+	TFile,
+} from 'obsidian';
 
 import { getActivePdfView } from './assistant/pdf-source';
 import { AssistantService } from './assistant/service';
@@ -51,10 +59,12 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private translationPdfFile: TFile | null = null;
 	private currentFragments: string[] = [];
 	private saveTimer: number | null = null;
+	private readonly markdownRenderComponent = new Component();
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		await this.initStores();
+		this.addChild(this.markdownRenderComponent);
 		addIcon('pdf-scholar', SCHOLAR_ICON_SVG);
 		this.assistant = new AssistantService(this.app, this.manifest.id, () => this.settings);
 		this.addSettingTab(new PdfTranslatorSettingTab(this.app, this));
@@ -401,6 +411,8 @@ export default class PdfTranslatorPlugin extends Plugin {
 						}
 					: {}),
 				onUndoAppend: () => this.undoAppend(),
+				renderMarkdown: (el, markdown) =>
+					MarkdownRenderer.render(this.app, markdown, el, '', this.markdownRenderComponent),
 				onInsert: (translation) => {
 					const current = this.card;
 					if (!current) return false;

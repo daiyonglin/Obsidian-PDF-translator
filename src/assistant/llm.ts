@@ -1,6 +1,7 @@
 import { requestUrl } from 'obsidian';
 
 import type { PdfTranslatorSettings } from '../types';
+import { normalizeChatCompletionsEndpoint } from '../utils/llm-endpoint';
 import type { AssistantModelConfig } from './model-config';
 import { assistantModelConfig, assistantModelError } from './model-config';
 
@@ -21,7 +22,7 @@ export interface LlmOptions {
 const REQUEST_TIMEOUT_MS = 120_000;
 
 function endpoint(config: AssistantModelConfig): string {
-	return `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+	return normalizeChatCompletionsEndpoint(config.baseUrl);
 }
 
 function headers(config: AssistantModelConfig): Record<string, string> {

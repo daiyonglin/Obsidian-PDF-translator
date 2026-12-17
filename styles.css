@@ -871,3 +871,47 @@
 	max-width: 100%;
 	height: auto;
 }
+
+/* 译文卡片：含公式时使用 Markdown/MathJax 渲染 */
+.pst-translation.is-math-rendered,
+.pst-source.is-math-rendered {
+	white-space: normal;
+}
+
+.pst-translation.is-math-rendered p {
+	margin: 0 0 0.45em;
+}
+
+.pst-translation.is-math-rendered p:last-child {
+	margin-bottom: 0;
+}
+
+.pst-source.is-math-rendered {
+	display: block;
+	-webkit-line-clamp: unset;
+	max-height: 5.2em;
+	overflow: hidden;
+}
+
+.pst-source.is-math-rendered.is-expanded {
+	max-height: none;
+}
+
+.pst-source.is-math-rendered p {
+	margin: 0 0 0.3em;
+}
+
+.pst-source.is-math-rendered p:last-child {
+	margin-bottom: 0;
+}
+
+.pst-translation.is-math-rendered mjx-container,
+.pst-source.is-math-rendered mjx-container {
+	font-size: 1.08em !important;
+}
+
+.pst-translation.is-math-rendered mjx-container[display="true"] {
+	margin: 0.5em 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+}

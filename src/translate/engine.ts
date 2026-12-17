@@ -2,8 +2,16 @@ import { requestUrl } from 'obsidian';
 
 import type { PdfTranslatorSettings } from '../types';
 import { TARGET_LANGUAGES } from '../types';
+import { normalizeChatCompletionsEndpoint } from '../utils/llm-endpoint';
+import { normalizeMathDelimiters } from '../utils/text';
+import {
+	LLM_REQUEST_TIMEOUT_MS,
+	StreamHttpError,
+	StreamTimeoutError,
+	streamChatCompletion,
+} from './stream';
 
-const REQUEST_TIMEOUT_MS = 30_000;
+const GOOGLE_REQUEST_TIMEOUT_MS = 30_000;
 
 /** 实际参与请求的引擎（去掉 auto 之后的结果）。 */
 export type ResolvedEngine = 'openai' | 'google';
@@ -72,8 +80,11 @@ export async function translateText(
 	throwIfAborted(options.signal);
 
 	const engine = resolveEngine(settings);
-	if (engine === 'openai') return translateWithOpenAiCompatible(settings, input, options);
-	return translateWithGoogleFree(settings, input, options);
+	const output =
+		engine === 'openai'
+			? await translateWithOpenAiCompatible(settings, input, options)
+			: await translateWithGoogleFree(settings, input, options);
+	return { ...output, text: normalizeMathDelimiters(output.text) };
 }
 
 async function translateWithOpenAiCompatible(
@@ -85,9 +96,12 @@ async function translateWithOpenAiCompatible(
 		try {
 			return await translateWithOpenAiStream(settings, text, options);
 		} catch (error) {
-			// 仅对网络/CORS 层错误回退非流式；HTTP 错误与用户取消直接抛出。
+			// HTTP 错误、超时和用户取消直接抛出；只有网络/CORS/流不可用才回退非流式。
 			if (isAbortError(error) || options.signal?.aborted) throw error;
-			if (!(error instanceof TypeError)) throw error;
+			if (error instanceof StreamHttpError) {
+				throw new Error(describeHttpError(error.status, error.responseBody));
+			}
+			if (error instanceof StreamTimeoutError) throw error;
 		}
 	}
 	return translateWithOpenAiRequest(settings, text, options);
@@ -98,7 +112,7 @@ async function translateWithOpenAiRequest(
 	text: string,
 	options: TranslateOptions,
 ): Promise<TranslationOutput> {
-	const url = `${settings.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+	const url = normalizeChatCompletionsEndpoint(settings.baseUrl);
 	const response = await withTimeout(
 		requestUrl({
 			url,
@@ -116,6 +130,7 @@ async function translateWithOpenAiRequest(
 			throw: false,
 		}),
 		options.signal,
+		LLM_REQUEST_TIMEOUT_MS,
 	);
 
 	throwIfAborted(options.signal);
@@ -138,9 +153,8 @@ async function translateWithOpenAiStream(
 	text: string,
 	options: TranslateOptions,
 ): Promise<TranslationOutput> {
-	const url = `${settings.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-	const response = await window.fetch(url, {
-		method: 'POST',
+	const result = await streamChatCompletion({
+		url: normalizeChatCompletionsEndpoint(settings.baseUrl),
 		headers: {
 			'Content-Type': 'application/json',
 			Authorization: `Bearer ${settings.apiKey.trim()}`,
@@ -152,50 +166,9 @@ async function translateWithOpenAiStream(
 			messages: buildMessages(settings, text),
 		}),
 		signal: options.signal,
+		timeoutMs: LLM_REQUEST_TIMEOUT_MS,
+		onChunk: (delta, full) => options.onChunk?.(delta, full),
 	});
-
-	if (!response.ok) {
-		const body = await response.text().catch(() => '');
-		throw new Error(describeHttpError(response.status, body));
-	}
-	if (!response.body) throw new Error('流式响应不可用。');
-
-	const reader = response.body.getReader();
-	const decoder = new TextDecoder();
-	let buffer = '';
-	let full = '';
-
-	while (true) {
-		const { done, value } = await reader.read();
-		if (done) break;
-
-		buffer += decoder.decode(value, { stream: true });
-		const events = buffer.split('\n\n');
-		buffer = events.pop() ?? '';
-
-		for (const event of events) {
-			for (const line of event.split('\n')) {
-				if (!line.startsWith('data:')) continue;
-				const data = line.slice(5).trim();
-				if (!data || data === '[DONE]') continue;
-				try {
-					const json = JSON.parse(data) as {
-						choices?: Array<{ delta?: { content?: unknown } }>;
-					};
-					const delta = json.choices?.[0]?.delta?.content;
-					if (typeof delta === 'string' && delta) {
-						full += delta;
-						options.onChunk?.(delta, full);
-					}
-				} catch {
-					// 忽略无法解析的心跳/注释行。
-				}
-			}
-		}
-	}
-
-	const result = full.trim();
-	if (!result) throw new Error('翻译接口返回了空结果。');
 
 	return {
 		text: result,
@@ -216,6 +189,8 @@ async function translateWithGoogleFree(
 	const response = await withTimeout(
 		requestUrl({ url, method: 'GET', throw: false }),
 		options.signal,
+		GOOGLE_REQUEST_TIMEOUT_MS,
+		`免费翻译接口请求超时（${GOOGLE_REQUEST_TIMEOUT_MS / 1000} 秒）。`,
 	);
 
 	throwIfAborted(options.signal);
@@ -254,7 +229,7 @@ function buildSystemPrompt(targetLabel: string, settings: PdfTranslatorSettings)
 	return `你是专业的学术论文译者。请把用户提供的文本翻译成${targetLabel}。
 要求：
 1. 准确、忠实，不增删信息；术语使用领域通用译法；
-2. 公式、变量名、引用标记（如 [12]）、希腊字母与上下标保持原样；
+2. 公式、变量名、引用标记（如 [12]）、希腊字母与上下标保持原样；公式使用 Obsidian MathJax 定界符：行内 $...$，独立公式 $$...$$；不要使用 \\(...\\) 或 \\[...\\]，也不要丢失公式；
 3. 长句先直译再润色，保持学术书面语，不口语化；
 4. 原文可能因公式、图表、分栏或换页而被截断，或由多段不连续文字合并而成；请先理解完整语义，再输出连贯译文，不要逐段硬译、不要遗漏片段；
 5. 只输出译文，不要解释、不要加引号。${glossaryLine}`;
@@ -302,14 +277,19 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
 	}
 }
 
-async function withTimeout<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+async function withTimeout<T>(
+	promise: Promise<T>,
+	signal?: AbortSignal,
+	timeoutMs: number = LLM_REQUEST_TIMEOUT_MS,
+	timeoutMessage?: string,
+): Promise<T> {
 	let timer: number | undefined;
 	let abortHandler: (() => void) | undefined;
 
 	const timeout = new Promise<never>((_resolve, reject) => {
 		timer = window.setTimeout(() => {
-			reject(new Error(`翻译请求超时（${REQUEST_TIMEOUT_MS / 1000} 秒）。`));
-		}, REQUEST_TIMEOUT_MS);
+			reject(new Error(timeoutMessage ?? `翻译请求超时（${timeoutMs / 1000} 秒）。`));
+		}, timeoutMs);
 	});
 
 	const aborted = new Promise<never>((_resolve, reject) => {

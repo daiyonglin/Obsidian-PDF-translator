@@ -1,6 +1,6 @@
 {
 	"name": "pdf-translator",
-	"version": "0.2.5",
+	"version": "0.2.6",
 	"description": "Translate selected text in Obsidian PDF views, inline.",
 	"main": "main.js",
 	"type": "module",

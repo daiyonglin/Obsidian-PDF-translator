@@ -12,7 +12,7 @@
 
 ## 核心功能
 
-- **划词翻译**：选中 PDF 文字，就地翻译；支持公式、图表、分栏、跨页导致的断句拼接。
+- **划词翻译**：选中 PDF 文字，就地翻译；译文流式输出，卡片内公式用 MathJax 渲染；支持公式、图表、分栏、跨页导致的断句拼接。
 - **提问 AI**：划词气泡点「提问 AI」，选中内容自动附加到右侧聊天，等你输入自己的问题；回答带 `[p.N]` 页码引用。
 - **整篇论文记忆**：后台建立论文索引和摘要；多轮对话保留早期问答摘要，回答不局限于当前页。
 - **精简笔记**：点「总结并插入」生成「问题 + 精简总结」写入当前笔记；完整回答可「复制全文」。
@@ -39,6 +39,7 @@
 - API 密钥分别保存在 Obsidian SecretStorage 的独立条目中，不写入插件数据文件。
 - 默认「跟随翻译」保持旧行为；选择「独立配置」即可实现「Google 翻译 + DeepSeek / ChatGPT 讲解」。
 - 任何兼容 OpenAI Chat Completions 的服务都可以作为翻译或助手接口。
+- 接口地址可填 base URL（如 `https://api.deepseek.com`、`https://api.openai.com/v1`）或完整 `.../chat/completions` 地址，插件会自动归一化；已有配置保持兼容。
 
 ## 界面
 
@@ -59,7 +60,7 @@
 ## 安装
 
 - **社区插件**：Obsidian → 设置 → 第三方插件 → 浏览 → 搜索 **PDF Scholar**。
-- **手动安装**：从 [最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.5) 下载 `main.js`、`manifest.json`、`styles.css`，放入 `.obsidian/plugins/pdf-translator/` 后重载。
+- **手动安装**：从 [最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.6) 下载 `main.js`、`manifest.json`、`styles.css`，放入 `.obsidian/plugins/pdf-translator/` 后重载。
 - **最低版本**：Obsidian **1.13.1+**；PDF 需要真实文本层。
 
 ## 隐私

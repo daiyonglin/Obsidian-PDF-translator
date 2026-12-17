@@ -12,7 +12,7 @@ Read, translate and understand academic PDFs inside Obsidian: inline translation
 
 ## Core features
 
-- **Inline translation**: select PDF text and translate it in place; stitch passages broken by formulas, figures, columns or page breaks.
+- **Inline translation**: select PDF text and translate it in place; translation streams token by token, formulas render with MathJax in the card, and passages broken by formulas, figures, columns or page breaks can be stitched.
 - **Ask AI about a selection**: click **提问 AI** in the bubble; the passage is attached to the right-side chat, then you type your own question. Answers cite pages such as `[p.3]`.
 - **Whole-paper memory**: the paper is indexed in the background; follow-up questions keep a compact digest of earlier turns.
 - **Concise notes**: **总结并插入** generates a question-plus-summary note; **复制全文** keeps the full answer.
@@ -39,6 +39,7 @@ Read, translate and understand academic PDFs inside Obsidian: inline translation
 - Translation and assistant keys are stored in separate Obsidian SecretStorage entries, never in the plugin data file.
 - “Follow translation” is the default; “Custom” enables e.g. Google translation with DeepSeek/ChatGPT for the assistant.
 - Any provider exposing an OpenAI-compatible chat completions endpoint works for either role.
+- The API URL may be a base URL (`https://api.deepseek.com`, `https://api.openai.com/v1`) or a full `.../chat/completions` endpoint; it is normalized automatically and existing settings keep working.
 
 ## Screenshots
 
@@ -59,7 +60,7 @@ Working, paper and session memory are implemented; research and user memory are 
 ## Installation
 
 - **Community plugins**: Obsidian → Settings → Community plugins → Browse → search for **PDF Scholar**.
-- **Manual**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.5) into `.obsidian/plugins/pdf-translator/`, then reload.
+- **Manual**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.6) into `.obsidian/plugins/pdf-translator/`, then reload.
 - **Requirements**: Obsidian **1.13.1+**; the PDF must have a text layer.
 
 ## Privacy
