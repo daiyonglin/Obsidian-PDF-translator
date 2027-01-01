@@ -60,8 +60,17 @@ export default class PdfTranslatorPlugin extends Plugin {
 	private currentFragments: string[] = [];
 	private saveTimer: number | null = null;
 	private readonly markdownRenderComponent = new Component();
+	/** 按窗口绑定事件，避免插件在设置窗口聚焦时把监听挂到错误的 document。 */
+	private readonly windowBindings = new Map<Window, AbortController>();
+	private pendingWindow: Window | null = null;
+	private pendingTarget: Element | null = null;
+	private pointerPressed = false;
+	private viewportTimer: number | null = null;
+	private viewportWindow: Window | null = null;
 
 	async onload(): Promise<void> {
+		// 立即绑定主窗口；设置窗口聚焦时 activeDocument 指向设置窗口，不能作为唯一事件源。
+		this.bindWindow(window);
 		await this.loadSettings();
 		await this.initStores();
 		this.addChild(this.markdownRenderComponent);
@@ -138,10 +147,18 @@ export default class PdfTranslatorPlugin extends Plugin {
 			void this.activateAssistantView();
 		});
 
-		this.registerDomEvent(activeDocument, 'pointerup', this.handlePointerUp, true);
-		this.registerDomEvent(activeDocument, 'pointerdown', this.handlePointerDown, true);
-		this.registerDomEvent(activeDocument, 'keydown', this.handleKeyDown, true);
-		this.registerDomEvent(activeWindow, 'scroll', this.handleViewportChange, true);
+		this.bindKnownWindows();
+		this.registerEvent(
+			this.app.workspace.on('window-open', (_workspaceWindow, popoutWindow) => {
+				this.bindWindow(popoutWindow);
+			}),
+		);
+		this.registerEvent(
+			this.app.workspace.on('window-close', (_workspaceWindow, popoutWindow) => {
+				this.unbindWindow(popoutWindow);
+			}),
+		);
+		this.app.workspace.onLayoutReady(() => this.bindKnownWindows());
 		this.registerEvent(this.app.workspace.on('active-leaf-change', this.handleActiveLeafChange));
 		this.handleActiveLeafChange();
 
@@ -152,6 +169,12 @@ export default class PdfTranslatorPlugin extends Plugin {
 		this.assistant?.cancel();
 		this.cancelActiveTranslation();
 		this.clearPending();
+		this.unbindAllWindows();
+		if (this.viewportTimer !== null) {
+			window.clearTimeout(this.viewportTimer);
+			this.viewportTimer = null;
+			this.viewportWindow = null;
+		}
 		if (this.saveTimer !== null) {
 			window.clearTimeout(this.saveTimer);
 			this.saveTimer = null;
@@ -311,17 +334,77 @@ export default class PdfTranslatorPlugin extends Plugin {
 		}
 	};
 
-	private readonly handlePointerUp = (event: MouseEvent): void => {
-		if (event.button !== 0) return;
-		const target = event.target as Element | null;
-		if (target?.closest('.pst-bubble, .pst-card')) return;
+	private bindKnownWindows(): void {
+		this.bindWindow(window);
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			const ownerWindow = leaf.view?.containerEl?.ownerDocument?.defaultView;
+			if (ownerWindow) this.bindWindow(ownerWindow);
+		});
+	}
 
+	/**
+	 * 绑定到具体 window/document，而不是只绑定 onload 时的 activeDocument。
+	 * 设置窗口聚焦时 activeDocument 会指向设置窗口；popout PDF 也使用独立 window。
+	 */
+	private bindWindow(win: Window): void {
+		if (!win || !win.document || this.windowBindings.has(win)) return;
+		const controller = new AbortController();
+		const doc = win.document;
+		const capture: AddEventListenerOptions = { capture: true, signal: controller.signal };
+		// pointerup 是主路径；mouseup 兼容旧式/合成选择事件。
+		doc.addEventListener('pointerup', this.handlePointerUp, capture);
+		doc.addEventListener('mouseup', this.handlePointerUp, capture);
+		doc.addEventListener('pointerdown', this.handlePointerDown, capture);
+		doc.addEventListener('mousedown', this.handlePointerDown, capture);
+		doc.addEventListener('selectionchange', this.handleSelectionChange, {
+			signal: controller.signal,
+		});
+		doc.addEventListener('keydown', this.handleKeyDown, capture);
+		win.addEventListener('pointerup', this.handlePointerUp, capture);
+		win.addEventListener('mouseup', this.handlePointerUp, capture);
+		win.addEventListener('scroll', this.handleViewportChange, capture);
+		win.addEventListener('pointercancel', this.handlePointerCancel, {
+			signal: controller.signal,
+		});
+		win.addEventListener('blur', this.handlePointerCancel, { signal: controller.signal });
+		this.windowBindings.set(win, controller);
+	}
+
+	private unbindWindow(win: Window): void {
+		const controller = this.windowBindings.get(win);
+		if (!controller) return;
+		controller.abort();
+		this.windowBindings.delete(win);
+	}
+
+	private unbindAllWindows(): void {
+		for (const controller of this.windowBindings.values()) controller.abort();
+		this.windowBindings.clear();
+	}
+
+	private eventWindow(event: Event): Window | null {
+		const current = event.currentTarget as Window | Document | null;
+		if (!current) return null;
+		// Document 也有 getSelection，不能仅凭该方法判断；Window 没有 documentElement。
+		if ('documentElement' in current) return current.defaultView ?? null;
+		return current;
+	}
+
+	private scheduleSelectionCheck(win: Window, target: Element | null): void {
+		const previousTarget = this.pendingTarget;
 		this.clearPending();
+		this.pendingWindow = win;
+		this.pendingTarget = target ?? previousTarget;
 		this.pendingTimer = window.setTimeout(() => {
+			const pendingWin = this.pendingWindow;
+			const pendingTarget = this.pendingTarget;
 			this.pendingTimer = null;
-			const selection = getPdfSelection();
+			this.pendingWindow = null;
+			this.pendingTarget = null;
+			if (!pendingWin) return;
+			const selection = getPdfSelection(pendingWin);
 			if (!selection) {
-				this.maybeWarnScanned(target);
+				this.maybeWarnScanned(pendingTarget);
 				this.cancelAppend();
 				this.destroyBubble();
 				return;
@@ -332,20 +415,59 @@ export default class PdfTranslatorPlugin extends Plugin {
 			}
 			this.showBubble(selection);
 		}, SELECTION_DEBOUNCE_MS);
+	}
+
+	private readonly handlePointerUp = (event: MouseEvent): void => {
+		// pointerup 的 button 规范为 0；兼容部分合成事件的 undefined/-1，避免静默丢弃。
+		if (typeof event.button === 'number' && event.button > 0) return;
+		this.pointerPressed = false;
+		const win = this.eventWindow(event);
+		if (!win) return;
+		const target = event.target as Element | null;
+		if (target?.closest?.('.pst-bubble, .pst-card')) return;
+		this.scheduleSelectionCheck(win, target);
 	};
 
 	private readonly handlePointerDown = (event: MouseEvent): void => {
+		this.pointerPressed = true;
+		this.clearPending();
 		const target = event.target as Element | null;
-		if (target?.closest('.pst-bubble, .pst-card')) return;
+		if (target?.closest?.('.pst-bubble, .pst-card')) return;
 		this.destroyBubble();
+	};
+
+	private readonly handleSelectionChange = (event: Event): void => {
+		// 拖拽过程中 selectionchange 会连续触发；等 pointerup/mouseup 后再统一检查。
+		if (this.pointerPressed) return;
+		const win = this.eventWindow(event);
+		if (win) this.scheduleSelectionCheck(win, null);
+	};
+
+	private readonly handlePointerCancel = (): void => {
+		this.pointerPressed = false;
 	};
 
 	private readonly handleKeyDown = (event: KeyboardEvent): void => {
 		if (event.key === 'Escape') this.destroyOverlays();
 	};
 
-	private readonly handleViewportChange = (): void => {
-		this.destroyBubble();
+	private readonly handleViewportChange = (event: Event): void => {
+		const win = this.eventWindow(event);
+		if (!win || !this.bubble || this.bubble.ownerWindow !== win) return;
+		if (this.viewportTimer !== null) window.clearTimeout(this.viewportTimer);
+		this.viewportWindow = win;
+		this.viewportTimer = window.setTimeout(() => {
+			this.viewportTimer = null;
+			const viewportWin = this.viewportWindow;
+			this.viewportWindow = null;
+			if (!viewportWin || !this.bubble || this.bubble.ownerWindow !== viewportWin) return;
+			const selection = getPdfSelection(viewportWin);
+			if (!selection) {
+				this.destroyBubble();
+				return;
+			}
+			this.bubble.reposition(selection.anchorRect);
+		}, 60);
 	};
 
 	private maybeWarnScanned(target: Element | null): void {
@@ -411,6 +533,8 @@ export default class PdfTranslatorPlugin extends Plugin {
 						}
 					: {}),
 				onUndoAppend: () => this.undoAppend(),
+				ownerWindow: selection.ownerWindow,
+				ownerDocument: selection.ownerDocument,
 				renderMarkdown: (el, markdown) =>
 					MarkdownRenderer.render(this.app, markdown, el, '', this.markdownRenderComponent),
 				onInsert: (translation) => {
@@ -766,6 +890,8 @@ export default class PdfTranslatorPlugin extends Plugin {
 			window.clearTimeout(this.pendingTimer);
 			this.pendingTimer = null;
 		}
+		this.pendingWindow = null;
+		this.pendingTarget = null;
 	}
 }
 

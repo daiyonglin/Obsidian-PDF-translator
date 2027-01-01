@@ -14,8 +14,21 @@ const MAX_TEXT_LENGTH = 2000;
  *
  * 只在选区起点位于 PDF 容器内时返回结果，避免影响 Markdown 编辑器的正常选择。
  */
-export function getPdfSelection(): PdfSelection | null {
-	const selection = activeWindow.getSelection();
+export function getPdfSelection(win?: Window): PdfSelection | null {
+	// 事件回调传入发生选区的具体窗口；命令/快捷键则优先当前焦点窗口，再回退主窗口。
+	const candidates: Window[] = win
+		? [win]
+		: [...new Set([activeWindow, window].filter((candidate): candidate is Window => !!candidate))];
+	for (const candidate of candidates) {
+		const result = readPdfSelection(candidate);
+		if (result) return result;
+	}
+	return null;
+}
+
+function readPdfSelection(win: Window): PdfSelection | null {
+	const doc = win.document;
+	const selection = win.getSelection();
 	if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
 
 	const range = selection.getRangeAt(0);
@@ -47,6 +60,8 @@ export function getPdfSelection(): PdfSelection | null {
 		page,
 		crossPage: page !== null && endPage !== null && page !== endPage,
 		anchorRect,
+		ownerWindow: win,
+		ownerDocument: doc,
 	};
 }
 

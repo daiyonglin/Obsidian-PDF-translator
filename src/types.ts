@@ -90,6 +90,10 @@ export interface PdfSelection {
 	crossPage: boolean;
 	/** 选区最后一个字符的屏幕坐标，用于定位浮层。 */
 	anchorRect: DOMRect;
+	/** 选区所在窗口；popout PDF 窗口下与主窗口不同。 */
+	ownerWindow?: Window;
+	/** 选区所在 document；popout PDF 窗口下与主 document 不同。 */
+	ownerDocument?: Document;
 }
 
 /** 术语表签名，用于让缓存键感知术语变化。 */

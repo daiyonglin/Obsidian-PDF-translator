@@ -10,8 +10,14 @@ const GAP = 8;
  */
 export class TranslateBubble {
 	readonly el: HTMLDivElement;
+	readonly ownerWindow: Window;
+	private readonly ownerDocument: Document;
 
 	constructor(selection: PdfSelection, onTranslate: () => void, onAsk: () => void) {
+		const win = selection.ownerWindow ?? window;
+		const doc = selection.ownerDocument ?? win.document;
+		this.ownerWindow = win;
+		this.ownerDocument = doc;
 		const el = createDiv();
 		el.className = 'pst-bubble';
 
@@ -22,9 +28,14 @@ export class TranslateBubble {
 		// 阻止 pointerdown 抢走焦点/清除选区，保证 click 能稳定触发。
 		el.addEventListener('pointerdown', (event) => event.preventDefault());
 
-		document.body.appendChild(el);
+		doc.body.appendChild(el);
 		this.el = el;
-		positionBelowAnchor(el, selection.anchorRect);
+		positionBelowAnchor(el, selection.anchorRect, win);
+	}
+
+	/** 滚动后让气泡跟随仍可见的选区，而不是立即销毁。 */
+	reposition(anchorRect: DOMRect): void {
+		positionBelowAnchor(this.el, anchorRect, this.ownerWindow);
 	}
 
 	destroy(): void {
@@ -53,19 +64,19 @@ function createBubbleAction(glyphText: string, labelText: string, onClick: () =>
 	return button;
 }
 
-function positionBelowAnchor(el: HTMLElement, anchor: DOMRect): void {
+function positionBelowAnchor(el: HTMLElement, anchor: DOMRect, win: Window = window): void {
 	const width = el.offsetWidth;
 	const height = el.offsetHeight;
 
 	let left = anchor.right - width;
 	if (left < VIEWPORT_MARGIN) left = anchor.left;
-	left = clamp(left, VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN);
+	left = clamp(left, VIEWPORT_MARGIN, win.innerWidth - width - VIEWPORT_MARGIN);
 
 	let top = anchor.bottom + GAP;
-	if (top + height > window.innerHeight - VIEWPORT_MARGIN) {
+	if (top + height > win.innerHeight - VIEWPORT_MARGIN) {
 		top = anchor.top - height - GAP;
 	}
-	top = clamp(top, VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN);
+	top = clamp(top, VIEWPORT_MARGIN, win.innerHeight - height - VIEWPORT_MARGIN);
 
 	el.style.left = `${Math.round(left)}px`;
 	el.style.top = `${Math.round(top)}px`;

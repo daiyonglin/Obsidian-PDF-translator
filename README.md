@@ -60,7 +60,7 @@
 ## 安装
 
 - **社区插件**：Obsidian → 设置 → 第三方插件 → 浏览 → 搜索 **PDF Scholar**。
-- **手动安装**：从 [最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.6) 下载 `main.js`、`manifest.json`、`styles.css`，放入 `.obsidian/plugins/pdf-translator/` 后重载。
+- **手动安装**：从 [最新 Release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.7) 下载 `main.js`、`manifest.json`、`styles.css`，放入 `.obsidian/plugins/pdf-translator/` 后重载。
 - **最低版本**：Obsidian **1.13.1+**；PDF 需要真实文本层。
 
 ## 隐私

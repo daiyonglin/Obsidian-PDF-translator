@@ -24,6 +24,10 @@ export interface TranslationCardContext {
 	onClose?: () => void;
 	/** 使用 Obsidian Markdown/MathJax 渲染含公式的原文或译文。 */
 	renderMarkdown?: (el: HTMLElement, markdown: string) => Promise<void> | void;
+	/** 选区所在窗口；popout PDF 窗口下用于卡片定位、拖拽与动画帧。 */
+	ownerWindow?: Window;
+	/** 选区所在 document；popout PDF 窗口下用于挂载卡片。 */
+	ownerDocument?: Document;
 }
 
 interface SetTranslationOptions {
@@ -42,6 +46,8 @@ export class TranslationCard {
 
 	private readonly context: TranslationCardContext;
 	private readonly anchor: DOMRect;
+	private readonly ownerWindow: Window;
+	private readonly ownerDocument: Document;
 	private readonly translationEl: HTMLDivElement;
 	private readonly sourceEl: HTMLDivElement;
 	private readonly metaEl: HTMLSpanElement;
@@ -63,6 +69,8 @@ export class TranslationCard {
 	constructor(context: TranslationCardContext, anchor: DOMRect) {
 		this.context = context;
 		this.anchor = anchor;
+		this.ownerWindow = context.ownerWindow ?? window;
+		this.ownerDocument = context.ownerDocument ?? this.ownerWindow.document;
 		this.currentEngineLabel = context.engineLabel;
 		this.originalText = context.original;
 
@@ -141,7 +149,7 @@ export class TranslationCard {
 
 		el.appendChild(footer);
 
-		document.body.appendChild(el);
+		this.ownerDocument.body.appendChild(el);
 		this.el = el;
 		this.translationEl = translation;
 		this.sourceEl = source;
@@ -154,7 +162,7 @@ export class TranslationCard {
 		if (!text) return;
 		this.pendingChunk = text;
 		if (this.chunkFrame !== null) return;
-		this.chunkFrame = window.requestAnimationFrame(() => {
+		this.chunkFrame = this.ownerWindow.requestAnimationFrame(() => {
 			this.chunkFrame = null;
 			const value = this.pendingChunk;
 			this.pendingChunk = null;
@@ -183,7 +191,7 @@ export class TranslationCard {
 		this.setHeaderBusy(false);
 		this.updateMeta(options?.cached === true);
 
-		if (!this.positionLocked) positionCard(this.el, this.anchor);
+		if (!this.positionLocked) positionCard(this.el, this.anchor, this.ownerWindow);
 	}
 
 	setLoading(): void {
@@ -316,7 +324,7 @@ export class TranslationCard {
 			ok = false;
 		}
 		button.textContent = ok ? '已记入' : '未记入';
-		window.setTimeout(() => {
+		this.ownerWindow.setTimeout(() => {
 			button.textContent = '记入笔记';
 			button.disabled = !this.currentTranslation;
 		}, 1600);
@@ -345,12 +353,12 @@ export class TranslationCard {
 				const left = clamp(
 					moveEvent.clientX - offsetX,
 					VIEWPORT_MARGIN,
-					window.innerWidth - width - VIEWPORT_MARGIN,
+					this.ownerWindow.innerWidth - width - VIEWPORT_MARGIN,
 				);
 				const top = clamp(
 					moveEvent.clientY - offsetY,
 					VIEWPORT_MARGIN,
-					window.innerHeight - height - VIEWPORT_MARGIN,
+					this.ownerWindow.innerHeight - height - VIEWPORT_MARGIN,
 				);
 				this.el.style.left = `${Math.round(left)}px`;
 				this.el.style.top = `${Math.round(top)}px`;
@@ -361,14 +369,14 @@ export class TranslationCard {
 				controller.abort();
 			};
 
-			window.addEventListener('pointermove', onMove, { signal: controller.signal });
-			window.addEventListener('pointerup', onUp, { signal: controller.signal, once: true });
+			this.ownerWindow.addEventListener('pointermove', onMove, { signal: controller.signal });
+			this.ownerWindow.addEventListener('pointerup', onUp, { signal: controller.signal, once: true });
 		});
 
 		// 双击标题栏恢复默认位置。
 		head.addEventListener('dblclick', () => {
 			this.positionLocked = false;
-			positionCard(this.el, this.anchor);
+			positionCard(this.el, this.anchor, this.ownerWindow);
 		});
 	}
 }
@@ -440,21 +448,21 @@ function createHeaderButton(
 	return button;
 }
 
-function positionCard(el: HTMLElement, anchor: DOMRect): void {
+function positionCard(el: HTMLElement, anchor: DOMRect, win: Window = window): void {
 	const width = el.offsetWidth || CARD_WIDTH;
 	const height = el.offsetHeight;
 
 	let left = anchor.right + GAP;
-	if (left + width > window.innerWidth - VIEWPORT_MARGIN) {
+	if (left + width > win.innerWidth - VIEWPORT_MARGIN) {
 		left = anchor.left - width - GAP;
 	}
-	left = clamp(left, VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN);
+	left = clamp(left, VIEWPORT_MARGIN, win.innerWidth - width - VIEWPORT_MARGIN);
 
 	let top = anchor.bottom + GAP;
-	if (top + height > window.innerHeight - VIEWPORT_MARGIN) {
+	if (top + height > win.innerHeight - VIEWPORT_MARGIN) {
 		top = anchor.top - height - GAP;
 	}
-	top = clamp(top, VIEWPORT_MARGIN, window.innerHeight - height - VIEWPORT_MARGIN);
+	top = clamp(top, VIEWPORT_MARGIN, win.innerHeight - height - VIEWPORT_MARGIN);
 
 	el.style.left = `${Math.round(left)}px`;
 	el.style.top = `${Math.round(top)}px`;

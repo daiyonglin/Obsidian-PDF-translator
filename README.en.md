@@ -60,7 +60,7 @@ Working, paper and session memory are implemented; research and user memory are 
 ## Installation
 
 - **Community plugins**: Obsidian → Settings → Community plugins → Browse → search for **PDF Scholar**.
-- **Manual**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.6) into `.obsidian/plugins/pdf-translator/`, then reload.
+- **Manual**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/daiyonglin/Obsidian-PDF-translator/releases/tag/0.2.7) into `.obsidian/plugins/pdf-translator/`, then reload.
 - **Requirements**: Obsidian **1.13.1+**; the PDF must have a text layer.
 
 ## Privacy
